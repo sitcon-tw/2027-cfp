@@ -13,7 +13,7 @@ import {
   type Deps,
 } from './handlers'
 import { MemoryStore, validValues } from './test-utils'
-import { createEditToken } from './tokens'
+import { createEditToken, createLegacyEditToken } from './tokens'
 
 const open = Date.parse('2026-11-01T12:00:00+08:00')
 const closed = Date.parse('2027-01-16T00:00:00+08:00')
@@ -25,7 +25,7 @@ function setup(now = open) {
   const tokens: unknown[] = []
   const deps: Deps = {
     async store(type) {
-      if (!stores.has(type)) stores.set(type, new MemoryStore())
+      if (!stores.has(type)) stores.set(type, new MemoryStore(type))
       return stores.get(type)!
     },
     async send(message) {
@@ -261,6 +261,57 @@ describe('editing', () => {
     expect(sent.at(-1)!.to).toBe('new@example.com')
   })
 
+  it("retires the old address's link once a new one is verified", async () => {
+    const { deps, sent, store } = setup()
+    const old = await submitAndVerify(deps, sent)
+    const values = validValues('normal', { contactEmail: 'new@example.com' })
+    await saveEdit(old, { values }, deps)
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    const current = `Bearer ${lastToken(sent, 'edit')}`
+
+    // The old mailbox can neither read the submission nor save over it,
+    // even keeping the new address (which would skip verification).
+    const error = await rejects(loadEdit(old, deps), 401)
+    expect(error.body.error).toBe('link-replaced')
+    const saved = await rejects(saveEdit(old, { values }, deps), 401)
+    expect(saved.body.error).toBe('link-replaced')
+    expect(store('normal').rows).toHaveLength(2)
+
+    const draft = await loadEdit(current, deps)
+    expect(draft.values.contactEmail).toBe('new@example.com')
+    expect((await saveEdit(current, { values }, deps)).status).toBe('updated')
+  })
+
+  it('honours links mailed before they named an address', async () => {
+    const { deps, sent, store } = setup()
+    await submitAndVerify(deps, sent)
+    const [{ id }] = await store('normal').index()
+    const legacy = `Bearer ${await createLegacyEditToken(deps.secret, id)}`
+    // Same address throughout, in another case: still valid.
+    await saveEdit(
+      legacy,
+      {
+        values: validValues('normal', { contactEmail: 'Speaker@Example.com' }),
+      },
+      deps,
+    )
+    await expect(loadEdit(legacy, deps)).resolves.toBeTruthy()
+
+    // A pending change keeps it valid; a verified one retires it.
+    const values = validValues('normal', { contactEmail: 'new@example.com' })
+    await saveEdit(legacy, { values }, deps)
+    await expect(loadEdit(legacy, deps)).resolves.toBeTruthy()
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    const error = await rejects(loadEdit(legacy, deps), 401)
+    expect(error.body.error).toBe('link-replaced')
+
+    // Even after moving back, the history shows another verified address.
+    const current = `Bearer ${lastToken(sent, 'edit')}`
+    await saveEdit(current, { values: validValues('normal') }, deps)
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    await rejects(loadEdit(legacy, deps), 401)
+  })
+
   it('keeps an older link from replacing a newer version', async () => {
     const { deps, sent, store } = setup()
     const auth = await submitAndVerify(deps, sent)
@@ -323,7 +374,7 @@ describe('editing', () => {
       deps,
     )
     const [{ id }] = await store('normal').index()
-    const auth = `Bearer ${await createEditToken(deps.secret, id)}`
+    const auth = `Bearer ${await createEditToken(deps.secret, id, 'speaker@example.com')}`
     await rejects(loadEdit(auth, deps), 404)
     expect(sent).toHaveLength(1)
   })

@@ -160,6 +160,8 @@ export async function sendSubmission(
       return { status: 'server-error', message: results.rateLimited }
     case 'mail-limit':
       return { status: 'server-error', message: results.mailLimit }
+    case 'link-replaced':
+      return { status: 'server-error', message: results.linkReplaced }
     default:
       return { status: 'server-error', message: results.serverError }
   }
@@ -167,7 +169,7 @@ export async function sendSubmission(
 
 export type EditLoadResult =
   | { status: 'ok'; draft: EditDraft }
-  | { status: 'invalid' | 'closed' | 'error' }
+  | { status: 'invalid' | 'replaced' | 'closed' | 'error' }
 
 /** The latest verified version behind an edit link. */
 export async function loadEditDraft(token: string): Promise<EditLoadResult> {
@@ -182,6 +184,8 @@ export async function loadEditDraft(token: string): Promise<EditLoadResult> {
     case 'invalid-token':
     case 'not-found':
       return { status: 'invalid' }
+    case 'link-replaced':
+      return { status: 'replaced' }
     case 'closed':
       return { status: 'closed' }
     default:

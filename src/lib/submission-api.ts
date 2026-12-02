@@ -70,6 +70,11 @@ export type ApiErrorCode =
   | 'mail-limit'
   /** The verification or edit link is malformed or tampered with. */
   | 'invalid-token'
+  /**
+   * The edit link went to an address the submission no longer uses; the
+   * link mailed to the current address still works.
+   */
+  | 'link-replaced'
   /** The verification link has expired. */
   | 'expired'
   /** No submission for the link. */

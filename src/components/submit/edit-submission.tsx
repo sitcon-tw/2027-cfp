@@ -70,6 +70,14 @@ export function EditSubmission({
           description={text.invalidDescription}
         />
       )
+    case 'replaced':
+      return (
+        <SubmissionNotice
+          live
+          title={text.replacedTitle}
+          description={text.replacedDescription}
+        />
+      )
     case 'closed':
       return (
         <SubmissionNotice

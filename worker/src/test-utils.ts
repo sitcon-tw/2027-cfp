@@ -1,5 +1,6 @@
 import type { SessionTypeId } from '@/lib/session-type-ids'
 import {
+  getContactEmailColumn,
   getSheetMetaColumn,
   getSheetStatusLabel,
   getSubmissionFields,
@@ -37,6 +38,11 @@ export function validValues(
 /** A sheet tab in memory, cells by column header. */
 export class MemoryStore implements SubmissionStore {
   rows: Record<string, Cell>[] = []
+  private readonly emailColumn: string
+
+  constructor(type: SessionTypeId) {
+    this.emailColumn = getContactEmailColumn(type)
+  }
 
   async index(): Promise<RowRef[]> {
     return this.rows.map((cells, index) => ({
@@ -44,6 +50,7 @@ export class MemoryStore implements SubmissionStore {
       id: String(cells[getSheetMetaColumn('id')]),
       version: Number(cells[getSheetMetaColumn('version')]),
       status: parseSheetStatus(String(cells[getSheetMetaColumn('status')])),
+      email: String(cells[this.emailColumn] ?? '').trim(),
     }))
   }
 

@@ -7,7 +7,11 @@ import { base64url, fromBase64, utf8 } from './encoding'
  * HMAC-SHA256 under `TOKEN_SECRET`, so the sheet stores no secrets.
  *
  * - verify: `v1.<id>.<version>.<expires, unix seconds>.<signature>`
- * - edit: `e1.<id>.<signature>`, valid as long as edits are open
+ * - edit: `e2.<id>.<address>.<signature>`, valid as long as edits are open
+ *   and the submission's contact address is still the one the link was
+ *   mailed to. `<address>` is `addressTag()`, so the link holds no address.
+ *   Links mailed before addresses were bound (`e1.<id>.<signature>`) carry
+ *   none; the handlers accept them only while the address has never changed.
  */
 
 const hmacKeys = new Map<string, Promise<CryptoKey>>()
@@ -104,16 +108,50 @@ export async function readVerifyToken(
   return { status: 'ok', id, version: Number(version) }
 }
 
-export function createEditToken(secret: string, id: string) {
-  return sign(secret, `e1.${id}`)
+/**
+ * A short, stable digest of an address (case-insensitive): 128 bits of its
+ * SHA-256. Signed into edit links, it ties them to the mailbox they went to.
+ */
+export async function addressTag(address: string) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    utf8(address.trim().toLowerCase()),
+  )
+  return base64url(new Uint8Array(digest).slice(0, 16))
+}
+
+/** An edit link for submission `id`, mailed to `address`. */
+export async function createEditToken(
+  secret: string,
+  id: string,
+  address: string,
+) {
+  return sign(secret, `e2.${id}.${await addressTag(address)}`)
+}
+
+export interface EditToken {
+  id: string
+  /** `addressTag()` of the address it was mailed to; `null` for `e1` links. */
+  address: string | null
 }
 
 /** The submission an edit token opens, or `null`. */
 export async function readEditToken(
   secret: string,
   token: string,
-): Promise<string | null> {
+): Promise<EditToken | null> {
   const parts = await open(secret, token)
-  if (parts?.length !== 2 || parts[0] !== 'e1') return null
-  return submissionType(parts[1]) ? parts[1] : null
+  if (!parts) return null
+  if (parts.length === 3 && parts[0] === 'e2' && parts[2]) {
+    return submissionType(parts[1]) ? { id: parts[1], address: parts[2] } : null
+  }
+  if (parts.length === 2 && parts[0] === 'e1') {
+    return submissionType(parts[1]) ? { id: parts[1], address: null } : null
+  }
+  return null
+}
+
+/** A legacy `e1` link, as mailed before edit links were bound to an address. */
+export function createLegacyEditToken(secret: string, id: string) {
+  return sign(secret, `e1.${id}`)
 }
