@@ -639,7 +639,10 @@ by the static website. Shared modules and browser behavior are described under
 3. **Edit.** The edit link opens the form with the current version. Each send
    **appends** the next version; nothing is overwritten. From the same address
    it is `已驗證` at once and older verified versions become `已取代`; a new
-   address has to verify first. Edits close at the submission deadline
+   address has to verify first. Each edit link is signed with a digest of
+   the address it was mailed to, so once a new address is verified, links
+   sent to the old one answer `link-replaced`. Links mailed before that
+   (`e1.<id>`) keep working only while the address has never changed. Edits close at the submission deadline
    (`content.speaker_section.schedule`, id `submission`), enforced by the
    Worker as well.
 

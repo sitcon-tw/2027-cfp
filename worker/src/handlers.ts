@@ -26,6 +26,7 @@ import type { Cell } from './sheets'
 import type { RowRef, SubmissionStore } from './store'
 import { displayDateTime, sheetTimestamp } from './time'
 import {
+  addressTag,
   createEditToken,
   createVerifyToken,
   newSubmissionId,
@@ -157,10 +158,11 @@ async function sendCopy(
   }: { type: SessionTypeId; id: string; values: SubmissionValues },
 ) {
   const link = new URL(`submit/${type}`, deps.siteUrl)
-  link.searchParams.set('edit', await createEditToken(deps.secret, id))
+  const to = getContactEmail(type, values)
+  link.searchParams.set('edit', await createEditToken(deps.secret, id, to))
   await deps.send(
     copyEmail({
-      to: getContactEmail(type, values),
+      to,
       type,
       id,
       values,
@@ -258,11 +260,31 @@ export async function verify(
   return result
 }
 
+/**
+ * Whether an edit link still belongs to the submission's current address.
+ * Holding the link proves the mailbox it was sent to, so once the address
+ * has moved on, it must not open (or save) the submission any more.
+ */
+async function linkMatchesAddress(
+  linkAddress: string | null,
+  current: string,
+  rows: RowRef[],
+) {
+  if (linkAddress !== null) return linkAddress === (await addressTag(current))
+  // A legacy link names no address, but it went to one that was verified.
+  // It stays valid only while every verified version shares the current
+  // address, so a link mailed before a change can't take the submission back.
+  return rows
+    .filter((row) => row.status === 'verified' || row.status === 'superseded')
+    .every((row) => sameAddress(row.email, current))
+}
+
 async function openEdit(authorization: string | null, deps: Deps) {
   const token = /^Bearer (\S+)$/.exec(authorization ?? '')?.[1]
-  const id = token ? await readEditToken(deps.secret, token) : null
-  const type = id && submissionType(id)
-  if (!id || !type) throw new HttpError(401, { error: 'invalid-token' })
+  const link = token ? await readEditToken(deps.secret, token) : null
+  const type = link && submissionType(link.id)
+  if (!link || !type) throw new HttpError(401, { error: 'invalid-token' })
+  const { id } = link
   assertOpen(deps)
 
   const store = await deps.store(type)
@@ -270,6 +292,10 @@ async function openEdit(authorization: string | null, deps: Deps) {
   const current = latestVerified(rows)
   if (!current) throw new HttpError(404, { error: 'not-found' })
   const values = fromSheetRow(type, await store.read(current.row))
+  const email = getContactEmail(type, values)
+  if (!(await linkMatchesAddress(link.address, email, rows))) {
+    throw new HttpError(401, { error: 'link-replaced' })
+  }
   return { id, type, store, rows, values }
 }
 

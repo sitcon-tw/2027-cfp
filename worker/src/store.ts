@@ -1,5 +1,6 @@
 import type { SessionTypeId } from '@/lib/session-type-ids'
 import {
+  getContactEmailColumn,
   getSheetColumns,
   getSheetMetaColumn,
   getSheetStatusLabel,
@@ -18,6 +19,8 @@ export interface RowRef {
   id: string
   version: number
   status: SheetStatus | null
+  /** The contact address (`getContactEmail`) of this version. */
+  email: string
 }
 
 export interface StatusChange {
@@ -29,7 +32,7 @@ export interface StatusChange {
 
 /** One session type's rows. The handlers only see this interface. */
 export interface SubmissionStore {
-  /** Every row's ID, version and status. */
+  /** Every row's ID, version, status and contact address. */
   index(): Promise<RowRef[]>
   /** A row's cells by column header. */
   read(row: number): Promise<Record<string, string>>
@@ -51,11 +54,13 @@ export class SheetSubmissionStore implements SubmissionStore {
   private readonly sheets: Sheets
   private readonly title: string
   private readonly columns: string[]
+  private readonly emailColumn: number
 
   constructor(sheets: Sheets, type: SessionTypeId) {
     this.sheets = sheets
     this.title = getSheetTitle(type)
     this.columns = getSheetColumns(type)
+    this.emailColumn = this.columns.indexOf(getContactEmailColumn(type))
   }
 
   async prepare() {
@@ -83,7 +88,8 @@ export class SheetSubmissionStore implements SubmissionStore {
     const id = this.column('id')
     const version = this.column('version')
     const status = this.column('status')
-    const last = columnLetter(Math.max(id, version, status))
+    const email = this.emailColumn
+    const last = columnLetter(Math.max(id, version, status, email))
     const rows = await this.sheets.get(a1(this.title, `A2:${last}`))
     return rows.flatMap((cells, index) =>
       cells[id]
@@ -93,6 +99,7 @@ export class SheetSubmissionStore implements SubmissionStore {
               id: cells[id],
               version: Number(cells[version]) || 0,
               status: parseSheetStatus(cells[status] ?? ''),
+              email: (cells[email] ?? '').trim(),
             },
           ]
         : [],

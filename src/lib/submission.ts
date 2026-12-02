@@ -293,6 +293,13 @@ export function getContactEmail(
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/** The sheet column that holds the contact address (see `getContactEmail`). */
+export function getContactEmailColumn(type: SessionTypeId): string {
+  const field = fieldsByType[type].find((field) => field.kind === 'email')
+  if (!field) throw new Error(`The ${type} form has no email field`)
+  return field.column
+}
+
 /**
  * Keeps only this type's fields, each as a string or (for checkboxes) a
  * string list; anything else becomes the field's empty value. Used on input
