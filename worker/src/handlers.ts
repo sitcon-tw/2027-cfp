@@ -3,6 +3,7 @@ import { isSessionTypeId, type SessionTypeId } from '@/lib/session-type-ids'
 import {
   fromSheetRow,
   getContactEmail,
+  getSheetColumns,
   getSheetMetaColumn,
   getSheetStatusLabel,
   keepClosedAnswers,
@@ -130,6 +131,18 @@ function rowCells(
     [getSheetMetaColumn('submittedAt')]: meta.submittedAt,
     [getSheetMetaColumn('verifiedAt')]: meta.verifiedAt ?? '',
   }
+}
+
+/**
+ * The organizers' own columns of a row (無效, 備註, …): every named column
+ * the form doesn't write. An edit carries them to the next version, so a
+ * submission marked 無效 stays so when its submitter edits it.
+ */
+function organizerCells(type: SessionTypeId, cells: Record<string, string>) {
+  const own = new Set(getSheetColumns(type))
+  return Object.fromEntries(
+    Object.entries(cells).filter(([column]) => !own.has(column)),
+  )
 }
 
 function latestVerified(rows: RowRef[]) {
@@ -307,12 +320,13 @@ async function openEdit(authorization: string | null, deps: Deps) {
   const rows = (await store.index()).filter((row) => row.id === id)
   const current = latestVerified(rows)
   if (!current) throw new HttpError(404, { error: 'not-found' })
-  const values = fromSheetRow(type, await store.read(current.row))
+  const cells = await store.read(current.row)
+  const values = fromSheetRow(type, cells)
   const email = getContactEmail(type, values)
   if (!(await linkMatchesAddress(link.address, email, rows))) {
     throw new HttpError(401, { error: 'link-replaced' })
   }
-  return { id, type, store, rows, values }
+  return { id, type, store, rows, values, cells }
 }
 
 /** `GET /edit`: the current version, to prefill the form. */
@@ -337,6 +351,7 @@ export async function saveEdit(
 ): Promise<SubmitPending | SubmitUpdated> {
   const edit = await openEdit(authorization, deps)
   const { id, type, store, rows } = edit
+  const carried = organizerCells(type, edit.cells)
   const input = (body ?? {}) as { values?: unknown; turnstileToken?: unknown }
   const values = parseValues(type, input.values, edit.values, deps)
   await assertHuman(deps, input.turnstileToken)
@@ -346,27 +361,29 @@ export async function saveEdit(
 
   if (!sameAddress(email, getContactEmail(type, edit.values))) {
     await reserveVerification(deps, email)
-    await store.append(
-      rowCells(type, values, {
+    await store.append({
+      ...carried,
+      ...rowCells(type, values, {
         id,
         version,
         status: 'unverified',
         submittedAt: now,
       }),
-    )
+    })
     await sendVerification(deps, { id, version, email })
     return { status: 'pending', email }
   }
 
-  await store.append(
-    rowCells(type, values, {
+  await store.append({
+    ...carried,
+    ...rowCells(type, values, {
       id,
       version,
       status: 'verified',
       submittedAt: now,
       verifiedAt: now,
     }),
-  )
+  })
   await store.setStatus(
     rows
       .filter((row) => row.status === 'verified')
