@@ -69,6 +69,43 @@ export class Sheets {
     })
   }
 
+  /**
+   * Widens the tab to at least `count` columns. Writing values past the
+   * tab's last column fails, and a new tab has only 26.
+   */
+  async ensureColumns(title: string, count: number) {
+    const body = await this.call<{
+      sheets?: {
+        properties: {
+          sheetId: number
+          title: string
+          gridProperties?: { columnCount?: number }
+        }
+      }[]
+    }>(
+      'metadata',
+      '?fields=sheets.properties(sheetId,title,gridProperties.columnCount)',
+    )
+    const tab = body.sheets?.find((sheet) => sheet.properties.title === title)
+    if (!tab) throw new Error(`Sheet tab "${title}" not found`)
+    const columns = tab.properties.gridProperties?.columnCount ?? 0
+    if (columns >= count) return
+    await this.call('appendDimension', ':batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [
+          {
+            appendDimension: {
+              sheetId: tab.properties.sheetId,
+              dimension: 'COLUMNS',
+              length: count - columns,
+            },
+          },
+        ],
+      }),
+    })
+  }
+
   /** Rows of formatted cell text; trailing empty cells and rows are left out. */
   async get(range: string): Promise<string[][]> {
     const body = await this.call<{ values?: string[][] }>(

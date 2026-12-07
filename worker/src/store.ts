@@ -41,54 +41,84 @@ export interface SubmissionStore {
   setStatus(changes: StatusChange[]): Promise<void>
 }
 
-// Tabs whose header row has been checked by this isolate.
-const readyTabs = new Set<string>()
+// Tabs known to exist in this isolate, so `prepare` can skip looking.
+const knownTabs = new Set<string>()
 
 /**
- * A session type's tab in the Google Sheet. Its header row is metadata, then
- * every field's `column`, from forms.json. A missing tab is created and an
- * empty header row is written; a different header stops every write, so a
- * forms.json change can't shift answers into the wrong columns.
+ * A session type's tab in the Google Sheet. Its header row holds metadata,
+ * then every field's `column`, from forms.json; a missing tab is created,
+ * and a column missing from the header is added after the last one. Cells
+ * are read and written by header name, so the organizers may add their own
+ * columns anywhere (無效, 備註, …) and move columns around; columns not in
+ * forms.json are never checked. The header is read again on every request,
+ * so a column added while the Worker runs can't shift answers into the
+ * wrong cells. A column of forms.json that appears twice stops every write.
  */
 export class SheetSubmissionStore implements SubmissionStore {
   private readonly sheets: Sheets
   private readonly title: string
   private readonly columns: string[]
-  private readonly emailColumn: number
+  private readonly emailColumn: string
+  /** The tab's header row, trimmed; read by `prepare`. */
+  private header: string[] = []
 
   constructor(sheets: Sheets, type: SessionTypeId) {
     this.sheets = sheets
     this.title = getSheetTitle(type)
     this.columns = getSheetColumns(type)
-    this.emailColumn = this.columns.indexOf(getContactEmailColumn(type))
+    this.emailColumn = getContactEmailColumn(type)
   }
 
   async prepare() {
     const key = `${this.sheets.spreadsheetId} ${this.title}`
-    if (readyTabs.has(key)) return
-    if (!(await this.sheets.tabTitles()).includes(this.title)) {
-      await this.sheets.addTab(this.title)
+    if (!knownTabs.has(key)) {
+      if (!(await this.sheets.tabTitles()).includes(this.title)) {
+        await this.sheets.addTab(this.title)
+      }
+      knownTabs.add(key)
     }
-    const [header = []] = await this.sheets.get(a1(this.title, '1:1'))
-    if (!header.length) {
-      await this.sheets.update(a1(this.title, 'A1'), [this.columns])
-    } else if (!sameHeader(header, this.columns)) {
-      throw new Error(
-        `The header row of sheet tab "${this.title}" does not match forms.json`,
+    const [row = []] = await this.sheets.get(a1(this.title, '1:1'))
+    // Without trailing blanks, so added columns go right after the last
+    // named one.
+    const header = row.map((cell) => cell.trim())
+    while (header.length && !header[header.length - 1]) header.pop()
+    const problem = headerProblem(header, this.columns)
+    if (problem) {
+      throw new Error(`Sheet tab "${this.title}": ${problem}`)
+    }
+    const missing = this.columns.filter((column) => !header.includes(column))
+    if (missing.length) {
+      // Requests racing here read the same header, so they write the same
+      // names into the same cells.
+      await this.sheets.ensureColumns(
+        this.title,
+        header.length + missing.length,
       )
+      await this.sheets.update(
+        a1(this.title, `${columnLetter(header.length)}1`),
+        [missing],
+      )
+      header.push(...missing)
     }
-    readyTabs.add(key)
+    this.header = header
   }
 
-  private column(key: (typeof sheetMetaKeys)[number]) {
-    return this.columns.indexOf(getSheetMetaColumn(key))
+  /** The 0-based index of `column` in the tab. */
+  private position(column: string) {
+    const index = this.header.indexOf(column)
+    if (index < 0) throw new Error(`Column "${column}" is not prepared`)
+    return index
+  }
+
+  private metaPosition(key: (typeof sheetMetaKeys)[number]) {
+    return this.position(getSheetMetaColumn(key))
   }
 
   async index(): Promise<RowRef[]> {
-    const id = this.column('id')
-    const version = this.column('version')
-    const status = this.column('status')
-    const email = this.emailColumn
+    const id = this.metaPosition('id')
+    const version = this.metaPosition('version')
+    const status = this.metaPosition('status')
+    const email = this.position(this.emailColumn)
     const last = columnLetter(Math.max(id, version, status, email))
     const rows = await this.sheets.get(a1(this.title, `A2:${last}`))
     return rows.flatMap((cells, index) =>
@@ -106,25 +136,28 @@ export class SheetSubmissionStore implements SubmissionStore {
     )
   }
 
+  /** Every named column of the row, the organizers' own ones included. */
   async read(row: number) {
-    const last = columnLetter(this.columns.length - 1)
+    const last = columnLetter(this.header.length - 1)
     const [cells = []] = await this.sheets.get(
       a1(this.title, `A${row}:${last}${row}`),
     )
     return Object.fromEntries(
-      this.columns.map((column, index) => [column, cells[index] ?? '']),
+      this.header.flatMap((column, index) =>
+        column ? [[column, cells[index] ?? '']] : [],
+      ),
     )
   }
 
   async append(cells: Record<string, Cell>) {
     await this.sheets.append(a1(this.title, 'A1'), [
-      this.columns.map((column) => cells[column] ?? ''),
+      this.header.map((column) => (column ? (cells[column] ?? '') : '')),
     ])
   }
 
   async setStatus(changes: StatusChange[]) {
-    const status = columnLetter(this.column('status'))
-    const verifiedAt = columnLetter(this.column('verifiedAt'))
+    const status = columnLetter(this.metaPosition('status'))
+    const verifiedAt = columnLetter(this.metaPosition('verifiedAt'))
     await this.sheets.batchUpdate(
       changes.flatMap((change) => [
         {
@@ -144,9 +177,22 @@ export class SheetSubmissionStore implements SubmissionStore {
   }
 }
 
-export function sameHeader(actual: readonly string[], expected: string[]) {
-  return (
-    actual.length === expected.length &&
-    expected.every((column, index) => actual[index]?.trim() === column)
+/**
+ * Why a tab's header row can't hold this type's columns, or `undefined`
+ * when it can: no column of forms.json may appear twice, since its answers
+ * would have two places to go. Missing ones are added by `prepare`; other
+ * columns are the organizers' own and are allowed.
+ */
+export function headerProblem(
+  actual: readonly string[],
+  expected: readonly string[],
+): string | undefined {
+  const names = actual.map((cell) => cell.trim())
+  const twice = expected.filter(
+    (column) => names.indexOf(column) !== names.lastIndexOf(column),
   )
+  if (twice.length) {
+    return `column(s) ${twice.map((c) => `"${c}"`).join(', ')} appear twice`
+  }
+  return undefined
 }
