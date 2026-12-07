@@ -684,13 +684,14 @@ The Worker uses the SITCON Workspace service account (ask Denny Huang):
   header row again on every request. Organizers may add their own columns
   anywhere and at any time (無效, 備註, …) and may reorder columns. The Worker
   leaves those columns empty in new submissions, and an edit copies them from
-  the version it replaces. Every `column` of `forms.json` must appear in the
-  header exactly once; if one is missing or repeated, that type's writes stop
-  with an error. So when questions change mid-CFP, add the new columns to the
-  sheet before deploying (until then the running Worker treats them as
-  organizer columns), and remove old ones only after deploying. To rename a
-  column, edit its header cell right after deploying, so the answers already
-  in it stay under the new name; that type's sends fail until you do. CI and
+  the version it replaces. Columns not in `forms.json` are never checked.
+  A `column` of `forms.json` missing from the header is added after its last
+  named column (widening the tab if needed) on the next send, so new
+  questions need no sheet edit. A `column` that appears twice stops that
+  type's writes with an error. Removing a question leaves its column in
+  place as an organizer column. Renaming one adds a new column on the next
+  send, while the old answers stay under the old name; to keep them in one
+  column, edit the header cell right after deploying. CI and
   preview deployments never touch a sheet; rehearse on a test sheet with
   `pnpm api:dev`.
 
