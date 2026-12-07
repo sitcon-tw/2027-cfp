@@ -685,6 +685,18 @@ The Worker uses the SITCON Workspace service account (ask Denny Huang):
   `src/forms.json`) and writes its header row. If a tab's header row no longer
   matches `forms.json`, writes stop with an error, so changing a question mid-CFP
   needs a new tab or a matching header edit.
+- **Changing columns of a live tab** (adding, removing, renaming or
+  reordering questions) must follow this order: merge to `main`, wait
+  until Workers Builds has deployed the Worker, then edit the header row.
+  Never edit the header first. Each Worker isolate checks the header only
+  once and then caches the result, and it writes and reads cells by
+  position. An isolate of the old Worker that is still warm would keep
+  writing the old layout into the new columns, shifting answers without
+  any error. In the other order, the new Worker refuses to write until
+  the header matches, so that type's sends fail for a few minutes but no
+  data lands in the wrong column. Rehearse the change on a test sheet
+  with `pnpm api:dev` first. CI and preview deployments never touch a
+  sheet, so they cannot catch a header mismatch.
 
 ### Configuration
 
