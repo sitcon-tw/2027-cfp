@@ -43,6 +43,14 @@ class FakeSheets {
 
   async addTab(tab: string) {
     this.tabs.push(tab)
+    this.columnCount = 26
+  }
+
+  /** The tab's width, which writes may not go past. */
+  columnCount = 200
+
+  async ensureColumns(_tab: string, count: number) {
+    this.columnCount = Math.max(this.columnCount, count)
   }
 
   async get(range: string) {
@@ -53,6 +61,10 @@ class FakeSheets {
   }
 
   private write(top: number, left: number, values: Cell[][]) {
+    const right = left + Math.max(...values.map((row) => row.length)) - 1
+    if (right >= this.columnCount) {
+      throw new Error('Range exceeds grid limits')
+    }
     values.forEach((row, i) => {
       const target = (this.grid[top + i] ??= [])
       row.forEach((cell, j) => {
@@ -145,9 +157,49 @@ describe('the Google Sheet tab', () => {
     expect(sheets.row(3)[columns[columns.length - 1]]).toBe('last answer')
   })
 
-  it('stops writing when a form column is missing', async () => {
+  it('adds a missing form column after the last named one', async () => {
+    const last = columns[columns.length - 1]
     const sheets = new FakeSheets()
-    sheets.grid = [columns.filter((column) => column !== '版本')]
-    await expect(open(sheets)).rejects.toThrow('missing column(s) "版本"')
+    // 無效 and a blank column after it; the tab is exactly that wide.
+    sheets.grid = [
+      [
+        ...columns.filter((column) => column !== '版本' && column !== last),
+        '無效',
+        '',
+      ],
+      ['N001', '已驗證'],
+    ]
+    sheets.columnCount = sheets.grid[0].length
+
+    const store = await open(sheets)
+    expect(sheets.grid[0]).toEqual([
+      ...columns.filter((column) => column !== '版本' && column !== last),
+      '無效',
+      '版本',
+      last,
+    ])
+    await store.append(meta('N001', 2))
+    expect(sheets.row(3)).toMatchObject({
+      版本: '2',
+      [last]: 'last answer',
+      無效: '',
+    })
+
+    // The next request finds the columns and adds nothing.
+    await open(sheets)
+    expect(sheets.grid[0]).toHaveLength(columns.length + 1)
+  })
+
+  it('widens a new tab past its 26 columns for the header', async () => {
+    const sheets = new FakeSheets()
+    sheets.tabs = []
+    await open(sheets)
+    expect(sheets.columnCount).toBeGreaterThanOrEqual(columns.length)
+  })
+
+  it('stops writing when a form column appears twice', async () => {
+    const sheets = new FakeSheets()
+    sheets.grid = [[...columns, '版本']]
+    await expect(open(sheets)).rejects.toThrow('"版本" appear twice')
   })
 })

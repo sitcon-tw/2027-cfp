@@ -46,12 +46,13 @@ const knownTabs = new Set<string>()
 
 /**
  * A session type's tab in the Google Sheet. Its header row holds metadata,
- * then every field's `column`, from forms.json; a missing tab is created
- * with that header. Cells are read and written by header name, so the
- * organizers may add their own columns anywhere (無效, 備註, …) and move
- * columns around. The header is read again on every request, so a column
- * added while the Worker runs can't shift answers into the wrong cells. A
- * column of forms.json that is missing or appears twice stops every write.
+ * then every field's `column`, from forms.json; a missing tab is created,
+ * and a column missing from the header is added after the last one. Cells
+ * are read and written by header name, so the organizers may add their own
+ * columns anywhere (無效, 備註, …) and move columns around; columns not in
+ * forms.json are never checked. The header is read again on every request,
+ * so a column added while the Worker runs can't shift answers into the
+ * wrong cells. A column of forms.json that appears twice stops every write.
  */
 export class SheetSubmissionStore implements SubmissionStore {
   private readonly sheets: Sheets
@@ -76,17 +77,30 @@ export class SheetSubmissionStore implements SubmissionStore {
       }
       knownTabs.add(key)
     }
-    const [header = []] = await this.sheets.get(a1(this.title, '1:1'))
-    if (!header.some((cell) => cell.trim())) {
-      await this.sheets.update(a1(this.title, 'A1'), [this.columns])
-      this.header = [...this.columns]
-      return
-    }
+    const [row = []] = await this.sheets.get(a1(this.title, '1:1'))
+    // Without trailing blanks, so added columns go right after the last
+    // named one.
+    const header = row.map((cell) => cell.trim())
+    while (header.length && !header[header.length - 1]) header.pop()
     const problem = headerProblem(header, this.columns)
     if (problem) {
       throw new Error(`Sheet tab "${this.title}": ${problem}`)
     }
-    this.header = header.map((cell) => cell.trim())
+    const missing = this.columns.filter((column) => !header.includes(column))
+    if (missing.length) {
+      // Requests racing here read the same header, so they write the same
+      // names into the same cells.
+      await this.sheets.ensureColumns(
+        this.title,
+        header.length + missing.length,
+      )
+      await this.sheets.update(
+        a1(this.title, `${columnLetter(header.length)}1`),
+        [missing],
+      )
+      header.push(...missing)
+    }
+    this.header = header
   }
 
   /** The 0-based index of `column` in the tab. */
@@ -165,18 +179,15 @@ export class SheetSubmissionStore implements SubmissionStore {
 
 /**
  * Why a tab's header row can't hold this type's columns, or `undefined`
- * when it can: each column of forms.json must appear exactly once, in any
- * order. Other columns are the organizers' own and are allowed.
+ * when it can: no column of forms.json may appear twice, since its answers
+ * would have two places to go. Missing ones are added by `prepare`; other
+ * columns are the organizers' own and are allowed.
  */
 export function headerProblem(
   actual: readonly string[],
   expected: readonly string[],
 ): string | undefined {
   const names = actual.map((cell) => cell.trim())
-  const missing = expected.filter((column) => !names.includes(column))
-  if (missing.length) {
-    return `missing column(s) ${missing.map((c) => `"${c}"`).join(', ')}`
-  }
   const twice = expected.filter(
     (column) => names.indexOf(column) !== names.lastIndexOf(column),
   )

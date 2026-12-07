@@ -36,10 +36,11 @@ describe('sheet rows', () => {
     expect(new Set(columns).size).toBe(columns.length)
   })
 
-  it('need every form column once, in any order, beside others', () => {
+  it('take form columns at most once, in any order, beside others', () => {
     expect(headerProblem([' a', 'b '], ['a', 'b'])).toBeUndefined()
     expect(headerProblem(['b', '無效', '', 'a'], ['a', 'b'])).toBeUndefined()
-    expect(headerProblem(['a'], ['a', 'b'])).toBe('missing column(s) "b"')
+    // Missing ones are added by the store.
+    expect(headerProblem(['a'], ['a', 'b'])).toBeUndefined()
     expect(headerProblem(['a', 'b', 'a '], ['a', 'b'])).toBe(
       'column(s) "a" appear twice',
     )
