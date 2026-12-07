@@ -379,3 +379,40 @@ describe('editing', () => {
     expect(sent).toHaveLength(1)
   })
 })
+
+describe('the organizers’ own columns', () => {
+  it('carry 無效 to the versions an edit appends', async () => {
+    const { deps, sent, store } = setup()
+    const auth = await submitAndVerify(deps, sent)
+    store('normal').rows[0]['無效'] = '撤稿'
+
+    await saveEdit(
+      auth,
+      { values: validValues('normal', { title: 'B' }) },
+      deps,
+    )
+    expect(store('normal').rows[1]['無效']).toBe('撤稿')
+
+    // Also an edit to a new address, which waits for verification.
+    const moved = validValues('normal', { contactEmail: 'new@example.com' })
+    await saveEdit(auth, { values: moved }, deps)
+    expect(store('normal').rows[2]['無效']).toBe('撤稿')
+  })
+
+  it('never come from what the form sends', async () => {
+    const { deps, sent, store } = setup()
+    const auth = await submitAndVerify(deps, sent)
+    await saveEdit(
+      auth,
+      { values: { ...validValues('normal'), 無效: '' } },
+      deps,
+    )
+    store('normal').rows[1]['無效'] = '撤稿'
+    await saveEdit(
+      auth,
+      { values: { ...validValues('normal'), 無效: '' } },
+      deps,
+    )
+    expect(store('normal').rows[2]['無效']).toBe('撤稿')
+  })
+})

@@ -15,7 +15,7 @@ import {
 } from '@/lib/submission'
 
 import { columnLetter } from './sheets'
-import { sameHeader } from './store'
+import { headerProblem } from './store'
 import { validValues } from './test-utils'
 
 describe('sheet rows', () => {
@@ -34,10 +34,13 @@ describe('sheet rows', () => {
     expect(new Set(columns).size).toBe(columns.length)
   })
 
-  it('compare headers exactly, ignoring stray spaces', () => {
-    expect(sameHeader([' a', 'b '], ['a', 'b'])).toBe(true)
-    expect(sameHeader(['a'], ['a', 'b'])).toBe(false)
-    expect(sameHeader(['b', 'a'], ['a', 'b'])).toBe(false)
+  it('need every form column once, in any order, beside others', () => {
+    expect(headerProblem([' a', 'b '], ['a', 'b'])).toBeUndefined()
+    expect(headerProblem(['b', '無效', '', 'a'], ['a', 'b'])).toBeUndefined()
+    expect(headerProblem(['a'], ['a', 'b'])).toBe('missing column(s) "b"')
+    expect(headerProblem(['a', 'b', 'a '], ['a', 'b'])).toBe(
+      'column(s) "a" appear twice',
+    )
   })
 
   it('name columns like Sheets does', () => {
