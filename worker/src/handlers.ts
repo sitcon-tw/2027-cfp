@@ -5,6 +5,7 @@ import {
   getContactEmail,
   getSheetMetaColumn,
   getSheetStatusLabel,
+  keepClosedAnswers,
   normalizeValues,
   toSheetRow,
   validateSubmission,
@@ -86,9 +87,24 @@ async function assertHuman(deps: Deps, token: unknown) {
   }
 }
 
-function parseValues(type: SessionTypeId, input: unknown): SubmissionValues {
-  const values = normalizeValues(type, input)
-  const errors = validateSubmission(type, values)
+/**
+ * The answers sent, checked. Questions of sections closed at `deps.now` keep
+ * the answers of `previous`, the version being edited (none for a new
+ * submission), whatever was sent.
+ */
+function parseValues(
+  type: SessionTypeId,
+  input: unknown,
+  previous: SubmissionValues | null,
+  deps: Deps,
+): SubmissionValues {
+  const values = keepClosedAnswers(
+    type,
+    normalizeValues(type, input),
+    previous,
+    deps.now,
+  )
+  const errors = validateSubmission(type, values, deps.now)
   if (Object.keys(errors).length) {
     throw new HttpError(422, { error: 'invalid', errors })
   }
@@ -189,7 +205,7 @@ export async function createSubmission(
     throw new HttpError(400, { error: 'bad-request' })
   }
   const type = input.type
-  const values = parseValues(type, input.values)
+  const values = parseValues(type, input.values, null, deps)
   await assertHuman(deps, input.turnstileToken)
   const email = getContactEmail(type, values)
   await reserveVerification(deps, email)
@@ -322,7 +338,7 @@ export async function saveEdit(
   const edit = await openEdit(authorization, deps)
   const { id, type, store, rows } = edit
   const input = (body ?? {}) as { values?: unknown; turnstileToken?: unknown }
-  const values = parseValues(type, input.values)
+  const values = parseValues(type, input.values, edit.values, deps)
   await assertHuman(deps, input.turnstileToken)
   const email = getContactEmail(type, values)
   const version = Math.max(...rows.map((row) => row.version)) + 1

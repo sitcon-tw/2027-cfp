@@ -23,6 +23,19 @@
         "除非獲得您的同意，否則我們不會將資料提供給 SITCON 籌備團隊以外的人士。"
       ]
     },
+    "yourator": {
+      "title": "SITCON × Yourator Demo 展",
+      "description": [
+        "SITCON 今年將於 Yourator 職涯博覽會設置學生 Demo 展區，錄取的作品可於現場展示，並與參展企業的 HR 及業界人士直接交流。此場次與 SITCON 2027 年會分開舉辦，將於 **2027 年 1 月 9 日（六）10:00 ~ 11:30** 在台北圓山花博爭豔館的 Yourator 職涯博覽會 SITCON 專屬展區進行。",
+        "現場將提供桌子、電源插座及一台共用電視，其他展示設備請自行準備。",
+        "選擇參加的稿件會另外審稿，並於 12/31 前通知結果。此題**不影響年會 Demo 展的審稿與錄取結果**。"
+      ],
+      "closes": "yourator",
+      "closedDescription": [
+        "SITCON × Yourator Demo 展已截止報名，本節不再開放填寫。",
+        "若您在截止前已選擇參加，修改稿件時會保留原本的回答。"
+      ]
+    },
     "proposal": {
       "title": "投稿資料",
       "description": []
@@ -291,6 +304,29 @@
       "required": true,
       "options": ["我已閱讀並同意上述使用方式"],
       "column": "作品紀錄與徵稿宣傳"
+    },
+    "yourator": {
+      "label": "是否參加 SITCON × Yourator Demo 展？",
+      "description": "若作品錄取，將於 1/9 在 Yourator 職涯博覽會現場展出。選擇參加前，請先確認您當天 10:00 ~ 11:30 可以到場。",
+      "kind": "radio",
+      "required": true,
+      "options": [
+        "是，我想參加，也可以在 1/9 到場",
+        "否，只投稿 SITCON 2027 年會"
+      ],
+      "column": "是否參加 SITCON × Yourator Demo 展"
+    },
+    "youratorSetup": {
+      "label": "可以到場布置的時段",
+      "description": "錄取者需在活動開始前到場布置攤位，包含擺放作品、接上電源及測試展示設備。請勾選您可以到場的時段，可複選。",
+      "kind": "checkboxes",
+      "required": true,
+      "options": ["1/8（五）下午", "1/9（六）10:00 前"],
+      "showIf": {
+        "field": "yourator",
+        "equals": "是，我想參加，也可以在 1/9 到場"
+      },
+      "column": "SITCON × Yourator Demo 展可布置時段"
     }
   },
   "forms": {
@@ -398,6 +434,10 @@
             "referral",
             "referralOther"
           ]
+        },
+        {
+          "id": "yourator",
+          "fields": ["yourator", "youratorSetup"]
         },
         {
           "id": "proposal",
