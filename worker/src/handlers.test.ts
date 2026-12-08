@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { deadlines } from '@/lib/deadlines'
 
 import type { SessionTypeId } from '@/lib/session-type-ids'
 import type { SubmissionValues } from '@/lib/submission'
@@ -377,6 +379,61 @@ describe('editing', () => {
     const auth = `Bearer ${await createEditToken(deps.secret, id, 'speaker@example.com')}`
     await rejects(loadEdit(auth, deps), 404)
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('the SITCON × Yourator Demo 展 deadline', () => {
+  const join = '是，我想參加，也可以在 1/9 到場'
+  const skip = '否，只投稿 SITCON 2027 年會'
+  const joinColumn = '是否參加 SITCON × Yourator Demo 展'
+  const setupColumn = 'SITCON × Yourator Demo 展可布置時段'
+  const announced = deadlines.yourator
+  afterEach(() => {
+    deadlines.yourator = announced
+  })
+
+  async function submitDemo(
+    deps: Deps,
+    sent: EmailMessage[],
+    values = validValues('demo'),
+  ) {
+    await createSubmission({ type: 'demo', values }, deps)
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    return `Bearer ${lastToken(sent, 'edit')}`
+  }
+
+  it('leaves the section empty in submissions sent after it', async () => {
+    const { deps, store } = setup()
+    deadlines.yourator = new Date(open - 1000)
+    await createSubmission(
+      { type: 'demo', values: validValues('demo', { yourator: join }) },
+      deps,
+    )
+    expect(store('demo').rows[0][joinColumn]).toBe('')
+    expect(store('demo').rows[0][setupColumn]).toBe('')
+  })
+
+  it('keeps the answers of the version edited after it', async () => {
+    const { deps, sent, store } = setup()
+    const auth = await submitDemo(
+      deps,
+      sent,
+      validValues('demo', {
+        yourator: join,
+        youratorSetup: ['1/9（六）10:00 前'],
+      }),
+    )
+    deadlines.yourator = new Date(open + 1000)
+    const later = { ...deps, now: open + 2000 }
+    await saveEdit(
+      auth,
+      { values: validValues('demo', { yourator: skip, title: 'New title' }) },
+      later,
+    )
+    const latest = store('demo').rows.at(-1)!
+    expect(latest['題目【公開】']).toBe('New title')
+    expect(latest[joinColumn]).toBe(join)
+    expect(latest[setupColumn]).toBe('1/9（六）10:00 前')
   })
 })
 

@@ -66,9 +66,11 @@ export function formatScheduleDate({ start, end }: ScheduleItem) {
  * One row of a session page's 重要時程, as written in `content.json`. It
  * takes its dates from a homepage speaker-schedule item by id (`from`), so
  * the two never drift; `at` keeps only that item's `start` or `end`.
- * Otherwise it sets its own `start` / `end`, or a `label`.
+ * Otherwise it sets its own `start` / `end`, or a `label`. An `id` lets code
+ * read a row's date (see `deadlines.yourator`).
  */
 export interface Milestone {
+  id?: string
   name: string
   from?: string
   at?: string
@@ -79,7 +81,7 @@ export interface Milestone {
 
 /** Resolves 重要時程 rows into timeline items. */
 export function milestoneItems(rows: Milestone[]): ScheduleItem[] {
-  return rows.map(({ name, from, at, label, ...dates }, i) => {
+  return rows.map(({ id, name, from, at, label, ...dates }, i) => {
     let start = dates.start ?? null
     let end = dates.end ?? null
     if (from) {
@@ -90,6 +92,6 @@ export function milestoneItems(rows: Milestone[]): ScheduleItem[] {
       start = at === 'end' ? null : item.start
       end = at === 'start' ? null : item.end
     }
-    return { id: String(i), name, start, end, label }
+    return { id: id ?? String(i), name, start, end, label }
   })
 }

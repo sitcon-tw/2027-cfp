@@ -13,10 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Fieldset, FieldsetLegend } from '@/components/ui/fieldset'
 import { Form } from '@/components/ui/form'
 import type { SessionTypeId } from '@/lib/session-types'
+import { deadlines, useDeadlinePassed } from '@/lib/countdown'
 import {
   getSubmissionSections,
   isFieldVisible,
+  type SubmissionErrors,
+  type SubmissionSection,
   type SubmissionValue,
+  type SubmissionValues,
 } from '@/lib/submission'
 import type { EditDraft } from '@/lib/submission-api'
 import {
@@ -111,29 +115,14 @@ export function SubmissionForm({
               >
                 <h2>{section.title}</h2>
               </FieldsetLegend>
-              <div className="flex flex-col gap-2.5">
-                {section.description.map((paragraph) => (
-                  <p
-                    key={paragraph}
-                    className="text-body text-light [&_a]:text-foreground [&_strong]:text-foreground"
-                  >
-                    <LinkedText text={paragraph} />
-                  </p>
-                ))}
-              </div>
-              {section.fields
-                .filter((field) => isFieldVisible(field, values))
-                .map((field) => (
-                  <SubmissionFieldControl
-                    key={field.key}
-                    field={field}
-                    value={values[field.key]}
-                    error={errors[field.key]}
-                    disabled={locked}
-                    onValueChange={setValue}
-                    onValidate={validateField}
-                  />
-                ))}
+              <SectionBody
+                section={section}
+                values={values}
+                errors={errors}
+                disabled={locked}
+                onValueChange={setValue}
+                onValidate={validateField}
+              />
             </Fieldset>
           ))}
 
@@ -169,5 +158,60 @@ export function SubmissionForm({
         />
       </div>
     </section>
+  )
+}
+
+/**
+ * A section's description and its visible questions. Once the section's
+ * `closes` deadline passes (live, while the page is open), its closing note
+ * replaces both: the API keeps the answers already given.
+ */
+function SectionBody({
+  section,
+  values,
+  errors,
+  disabled,
+  onValueChange,
+  onValidate,
+}: {
+  section: SubmissionSection
+  values: SubmissionValues
+  errors: SubmissionErrors
+  disabled: boolean
+  onValueChange: (key: string, value: SubmissionValue) => void
+  onValidate: (key: string) => void
+}) {
+  const closed = useDeadlinePassed(
+    section.closes ? deadlines[section.closes] : null,
+  )
+  return (
+    <>
+      <div className="flex flex-col gap-2.5">
+        {(closed ? section.closedDescription : section.description).map(
+          (paragraph) => (
+            <p
+              key={paragraph}
+              className="text-body text-light [&_a]:text-foreground [&_strong]:text-foreground"
+            >
+              <LinkedText text={paragraph} />
+            </p>
+          ),
+        )}
+      </div>
+      {!closed &&
+        section.fields
+          .filter((field) => isFieldVisible(field, values))
+          .map((field) => (
+            <SubmissionFieldControl
+              key={field.key}
+              field={field}
+              value={values[field.key]}
+              error={errors[field.key]}
+              disabled={disabled}
+              onValueChange={onValueChange}
+              onValidate={onValidate}
+            />
+          ))}
+    </>
   )
 }

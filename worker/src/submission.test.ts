@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { deadlines } from '@/lib/deadlines'
 
 import { sessionTypeIds } from '@/lib/session-type-ids'
 import {
@@ -121,5 +123,57 @@ describe('validation', () => {
     expect(values.title).toBe('Demo')
     expect(values.abstract).toBe('')
     expect('unknown' in values).toBe(false)
+  })
+})
+
+describe('SITCON × Yourator Demo 展', () => {
+  const join = '是，我想參加，也可以在 1/9 到場'
+  const skip = '否，只投稿 SITCON 2027 年會'
+  const deadline = new Date('2026-12-20T23:59:00+08:00')
+  const before = Date.parse('2026-12-20T12:00:00+08:00')
+  const after = Date.parse('2026-12-21T00:00:00+08:00')
+  const announced = deadlines.yourator
+  afterEach(() => {
+    deadlines.yourator = announced
+  })
+
+  it('comes after 基本資料 in the Demo 展 sheet tab', () => {
+    const columns = getSheetColumns('demo')
+    const at = columns.indexOf('是否參加 SITCON × Yourator Demo 展')
+    expect(columns.slice(at - 1, at + 2)).toEqual([
+      '如何得知徵稿資訊（其他）',
+      '是否參加 SITCON × Yourator Demo 展',
+      'SITCON × Yourator Demo 展可布置時段',
+    ])
+    expect(getSheetColumns('normal')).not.toContain(
+      '是否參加 SITCON × Yourator Demo 展',
+    )
+  })
+
+  it('asks for setup times only of those taking part', () => {
+    const declined = validValues('demo', { yourator: skip })
+    expect(validateSubmission('demo', declined)).toEqual({})
+    expect(
+      toSheetRow('demo', declined).cells['SITCON × Yourator Demo 展可布置時段'],
+    ).toBe('')
+
+    const joined = validValues('demo', { yourator: join, youratorSetup: [] })
+    expect(Object.keys(validateSubmission('demo', joined))).toEqual([
+      'youratorSetup',
+    ])
+    expect(
+      Object.keys(
+        validateSubmission('demo', validValues('demo', { yourator: '' })),
+      ),
+    ).toEqual(['yourator'])
+  })
+
+  it('stops asking once its deadline passes', () => {
+    deadlines.yourator = deadline
+    const unanswered = validValues('demo', { yourator: '', youratorSetup: [] })
+    expect(Object.keys(validateSubmission('demo', unanswered, before))).toEqual(
+      ['yourator'],
+    )
+    expect(validateSubmission('demo', unanswered, after)).toEqual({})
   })
 })

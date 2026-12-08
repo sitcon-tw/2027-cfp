@@ -1,5 +1,6 @@
 import content from '@/content.json'
 import forms from '@/forms.json'
+import { deadlines, isDeadlinePassed, type DeadlineKey } from '@/lib/deadlines'
 import { sessionTypeIds, type SessionTypeId } from '@/lib/session-type-ids'
 
 // Shared by the form and the submission API (`worker/`), so it stays free of
@@ -65,6 +66,13 @@ export interface SubmissionSection {
    * step across the types' drafts.
    */
   shared: boolean
+  /**
+   * The deadline (a key of `deadlines`) after which the section takes no new
+   * answers: the form shows `closedDescription` instead of its fields, and
+   * the API keeps the answers of the version being edited.
+   */
+  closes?: DeadlineKey
+  closedDescription: readonly string[]
   fields: readonly SubmissionField[]
 }
 
@@ -91,12 +99,21 @@ function resolveForm(type: SessionTypeId): SubmissionSection[] {
   return forms.forms[type].sections.map((section) => {
     const id = section.id as SubmissionSection['id']
     const shared = forms.sections[id]
+    const closes = 'closes' in shared ? shared.closes : undefined
+    if (closes !== undefined && !(closes in deadlines)) {
+      throw new Error(
+        `forms.json: section "${id}" closes at unknown "${closes}"`,
+      )
+    }
     return {
       id,
       title: shared.title,
       description:
         ('description' in section && section.description) || shared.description,
       shared: 'shared' in shared && shared.shared === true,
+      closes: closes as DeadlineKey | undefined,
+      closedDescription:
+        ('closedDescription' in shared && shared.closedDescription) || [],
       fields: (section.fields as FieldEntry[]).map(resolveField),
     }
   })
@@ -144,6 +161,39 @@ export function getSubmissionSections(type: SessionTypeId) {
 
 export function getSubmissionFields(type: SessionTypeId) {
   return fieldsByType[type]
+}
+
+/** Whether `section` has passed its `closes` deadline at `now`. */
+export function isSectionClosed(
+  section: SubmissionSection,
+  now = Date.now(),
+): boolean {
+  return section.closes !== undefined && isDeadlinePassed(section.closes, now)
+}
+
+/** The fields of this type's sections that are closed at `now`. */
+function closedFields(type: SessionTypeId, now: number) {
+  return sectionsByType[type]
+    .filter((section) => isSectionClosed(section, now))
+    .flatMap((section) => section.fields)
+}
+
+/**
+ * Replaces the answers to closed sections with those of `previous`, the
+ * version being edited, or with empty answers for a new submission, so a
+ * closed question can't be answered or changed, nor lost by an edit.
+ */
+export function keepClosedAnswers(
+  type: SessionTypeId,
+  values: SubmissionValues,
+  previous: SubmissionValues | null,
+  now = Date.now(),
+): SubmissionValues {
+  const kept = { ...values }
+  for (const field of closedFields(type, now)) {
+    kept[field.key] = previous?.[field.key] ?? emptyValue(field)
+  }
+  return kept
 }
 
 export function isFieldVisible(
@@ -244,14 +294,19 @@ export function validateField(
   return error?.replace('{label}', field.label)
 }
 
-/** Validation driven by the field definitions in forms.json. */
+/**
+ * Validation driven by the field definitions in forms.json. Questions of
+ * sections closed at `now` are not asked, so they are not checked.
+ */
 export function validateSubmission(
   type: SessionTypeId,
   values: SubmissionValues,
+  now = Date.now(),
 ): SubmissionErrors {
   const errors: SubmissionErrors = {}
+  const closed = new Set(closedFields(type, now))
   for (const field of fieldsByType[type]) {
-    if (!isFieldVisible(field, values)) continue
+    if (closed.has(field) || !isFieldVisible(field, values)) continue
     const error = validateField(field, values[field.key])
     if (error) errors[field.key] = error
   }

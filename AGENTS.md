@@ -97,7 +97,12 @@ lists each session type's questions in order, as keys or as
 `{ "key": …, …overrides }` for a per-type difference. A section marked
 `"shared": true` (基本資料) is answered once: the store keeps its answers in
 step across the types' drafts, so its fields must be identical in every form
-(checked on load). Option labels are also
+(checked on load). A section with `closes` (a key of `deadlines` in
+`src/lib/deadlines.ts`) stops asking its questions once that deadline
+passes: the form shows its `closedDescription` instead, and the Worker
+leaves them empty in new submissions and keeps the edited version's
+answers. Demo 展's SITCON × Yourator Demo 展 section closes at the `yourator`
+row of `session_page.demo.schedule` (`end`; `null` keeps it open). Option labels are also
 the values stored in the sheet, as in Google Forms; a `consent` question is
 a single-option confirmation. Field and section descriptions support only
 `**strong**` emphasis, `[label](https://…)` links and

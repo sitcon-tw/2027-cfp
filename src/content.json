@@ -1661,6 +1661,20 @@
             "at": "end"
           },
           {
+            "id": "yourator",
+            "name": "SITCON × Yourator Demo 展報名截止",
+            "end": null
+          },
+          {
+            "name": "SITCON × Yourator Demo 展結果通知",
+            "label": "2026 年 12 月 31 日前"
+          },
+          {
+            "name": "SITCON × Yourator Demo 展",
+            "start": "2027-01-09T10:00:00+08:00",
+            "end": "2027-01-09T11:30:00+08:00"
+          },
+          {
             "name": "投稿及稿件修改截止",
             "from": "submission",
             "at": "end"
@@ -1816,6 +1830,13 @@
           "question": "是否一定要是學術研究的成果？",
           "answer": [
             "不用。本次投稿接受各類型的專案展示，包括學術研究及實務應用成果，歡迎學生分享各種形式的內容。"
+          ]
+        },
+        {
+          "question": "什麼是 SITCON × Yourator Demo 展？",
+          "answer": [
+            "SITCON 今年將於 Yourator 職涯博覽會設置學生 Demo 展區，錄取的作品可於現場展示，並與參展企業的 HR 及業界人士直接交流。此場次與 SITCON 2027 年會分開舉辦，將於 **2027 年 1 月 9 日（六）10:00 ~ 11:30** 在台北圓山花博爭豔館的 Yourator 職涯博覽會 SITCON 專屬展區進行，現場提供桌子、電源插座及一台共用電視，其他展示設備請自行準備。",
+            "投稿 Demo 展時，可以在表單的「SITCON × Yourator Demo 展」一節選擇是否參加。選擇參加的稿件會另外審稿，並於 12/31 前通知結果；是否參加**不影響年會 Demo 展的審稿與錄取結果**。"
           ]
         },
         {
