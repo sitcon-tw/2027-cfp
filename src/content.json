@@ -1848,13 +1848,13 @@
       ]
     },
     "earlyBird": {
-      "marquee": "Early Bird",
-      "title": "早鳥投稿募集中！投稿倒數",
+      "marquee": "Call For Papers",
+      "title": "投稿募集中！投稿倒數",
       "countdownEarly": "距離早鳥投稿截止還有 {days} 天 {hours} 時 {minutes} 分 {seconds} 秒",
       "countdownSubmission": "距離投稿截止還有 {days} 天 {hours} 時 {minutes} 分 {seconds} 秒",
       "unknownCountdownValue": "??",
       "deadline": "截止日期：即日起至 2027 年 1 月 15 日（五）23:59",
-      "tagline": "11/29（日）前送出稿件，議程組將於十二月中旬提供初步回饋；早鳥期間送出且成功錄取，還能獲得年會當天使用的紀念品抵用券！"
+      "tagline": "早鳥投稿已於 11/29（日）截止，感謝搶先投稿的講者！投稿持續受理至 1/15（五），已送出的稿件也能在截止前隨時修改。"
     },
     "schedule": {
       "title": "更多重要時程",
@@ -2496,7 +2496,7 @@
     "lang": "zh-Hant-TW",
     "url": "https://sitcon.org/2027/cfp/",
     "title": "SITCON 2027 Call For Papers",
-    "description": "SITCON 2027 徵稿開跑！各式議程全面徵稿，早鳥截止 2026/11/29，最終截止 2027/01/15 23:59。現在投稿，站上屬於你的舞台！",
+    "description": "SITCON 2027 徵稿開跑！各式議程全面徵稿，投稿截止 2027/01/15 23:59。現在投稿，站上屬於你的舞台！",
     "image": "https://sitcon.org/2027/cfp/og-image.jpg",
     "imageAlt": "SITCON 2027 Call For Papers：2027/03/13 於中央研究院人文社會科學館舉行，投稿截止 2027/01/15",
     "pages": {

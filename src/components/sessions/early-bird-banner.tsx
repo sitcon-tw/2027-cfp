@@ -19,7 +19,7 @@ const text = content.session_page.earlyBird
 // marquee can loop by sliding exactly one copy.
 const MARQUEE_REPEAT = 8
 
-/** Early Bird marquee and the early-bird submission countdown. */
+/** Call For Papers marquee and the submission countdown. */
 export function EarlyBirdBanner({ type }: { type: SessionTypeId }) {
   const submissionClosed = useSubmissionClosed()
   return (
