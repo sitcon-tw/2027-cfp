@@ -1854,7 +1854,12 @@
       "countdownSubmission": "距離投稿截止還有 {days} 天 {hours} 時 {minutes} 分 {seconds} 秒",
       "unknownCountdownValue": "??",
       "deadline": "截止日期：即日起至 2027 年 1 月 15 日（五）23:59",
-      "tagline": "11/29（日）前送出稿件，議程組將於十二月中旬提供初步回饋；早鳥期間送出且成功錄取，還能獲得年會當天使用的紀念品抵用券！"
+      "tagline": "11/29（日）前送出稿件，議程組將於十二月中旬提供初步回饋；早鳥期間送出且成功錄取，還能獲得年會當天使用的紀念品抵用券！",
+      "afterEarlyBird": {
+        "marquee": "Call for Papers",
+        "title": "投稿倒數",
+        "tagline": "送出後仍可在截止前隨時修改稿件；早鳥稿件的初步回饋將於十二月中旬寄出。"
+      }
     },
     "schedule": {
       "title": "更多重要時程",

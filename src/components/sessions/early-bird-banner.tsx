@@ -6,6 +6,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import {
   deadlines,
   useCountdown,
+  useDeadlinePassed,
   useSubmissionClosed,
   useUpcomingDeadline,
   type Countdown,
@@ -19,9 +20,14 @@ const text = content.session_page.earlyBird
 // marquee can loop by sliding exactly one copy.
 const MARQUEE_REPEAT = 8
 
-/** Early Bird marquee and the early-bird submission countdown. */
+/**
+ * Early Bird marquee and the submission countdown. Once 早鳥投稿 ends, the
+ * marquee, title and tagline switch to `afterEarlyBird`.
+ */
 export function EarlyBirdBanner({ type }: { type: SessionTypeId }) {
   const submissionClosed = useSubmissionClosed()
+  const earlyBirdEnded = useDeadlinePassed(deadlines.earlyBird)
+  const copy = earlyBirdEnded ? text.afterEarlyBird : text
   return (
     <section data-reading-section className="px-2.5 py-15">
       <div className="mx-auto max-w-content px-2.5">
@@ -34,20 +40,20 @@ export function EarlyBirdBanner({ type }: { type: SessionTypeId }) {
             aria-hidden
             className="pointer-events-none absolute top-29.5 -right-17 -z-10 w-111.75 max-w-none rotate-15"
           />
-          <Marquee />
+          <Marquee word={copy.marquee} />
           <div className="flex flex-col gap-2.5 px-7.5 pt-10 pb-8.75 md:pr-10 md:pl-12.5">
             <h2
               id="schedule"
               tabIndex={-1}
               className="text-h3 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
             >
-              {text.title}
+              {copy.title}
             </h2>
             <p className="text-h1 font-extrabold break-keep">
               <EarlyBirdCountdown />
             </p>
             <p className="text-paragraph font-bold">{text.deadline}</p>
-            <p className="text-paragraph">{text.tagline}</p>
+            <p className="text-paragraph">{copy.tagline}</p>
             <div className="flex justify-end">
               {submissionClosed ? (
                 <Button variant="cream" disabled>
@@ -70,8 +76,8 @@ export function EarlyBirdBanner({ type }: { type: SessionTypeId }) {
   )
 }
 
-function Marquee() {
-  const words = Array.from({ length: MARQUEE_REPEAT }, () => text.marquee)
+function Marquee({ word }: { word: string }) {
+  const words = Array.from({ length: MARQUEE_REPEAT }, () => word)
   return (
     <div aria-hidden className="overflow-clip bg-yellow py-2.5 text-black">
       <div className="flex w-max motion-safe:animate-early-bird">
