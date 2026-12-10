@@ -18,6 +18,7 @@ import { SessionIntroCards } from '@/components/sessions/session-intro-cards'
 import { SessionPageTabs } from '@/components/sessions/session-page-tabs'
 import { SessionReadingLayout } from '@/components/sessions/session-reading-layout'
 import { VenuePhotos } from '@/components/sessions/venue-photos'
+import { YouratorBanner } from '@/components/sessions/yourator-banner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useSubmissionClosed } from '@/lib/countdown'
 import { preloadImage } from '@/lib/preload-image'
@@ -69,6 +70,7 @@ function SessionPage() {
       <SessionReadingLayout key={type} type={type}>
         <EarlyBirdBanner type={type} />
         <ScheduleSection {...page.schedule} />
+        {type === 'demo' && <YouratorBanner />}
         {type === 'demo' ? (
           <DemoSections page={page} />
         ) : (

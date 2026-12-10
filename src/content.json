@@ -629,6 +629,14 @@
           "href": "https://www.flickr.com/photos/sitcon/55246094941",
           "license": "CC BY 4.0",
           "licenseHref": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "file": "yourator-demo.jpg",
+          "label": "SITCON 2026 會眾在攤位前專注看著筆電上的展示",
+          "title": "WEI09427",
+          "href": "https://www.flickr.com/photos/sitcon/55246309624",
+          "license": "CC BY 4.0",
+          "licenseHref": "https://creativecommons.org/licenses/by/4.0/"
         }
       ]
     },
@@ -1860,6 +1868,21 @@
         "title": "投稿倒數",
         "tagline": "送出後仍可在截止前隨時修改稿件；早鳥稿件的初步回饋將於十二月中旬寄出。"
       }
+    },
+    "yourator": {
+      "kicker": "SITCON × Yourator 職涯博覽會 2027",
+      "title": "別人帶履歷，你把作品擺上桌",
+      "description": "SITCON 與 Yourator 職涯博覽會合作，在場內設立學生 Demo 展區。現在投稿 Demo 展，作品就有機會在鴻海、foodpanda、台灣萊雅等預計 100+ 家企業參展的會場展出。",
+      "show": "展出",
+      "date": "2027/1/9（六）10:00 ~ 11:30",
+      "venue": "台北圓山花博爭豔館",
+      "deadline": "報名截止",
+      "countdown": "還剩 {days} 天",
+      "countdownToday": "今天截止",
+      "submit": "投稿並參加",
+      "learnMore": "了解職涯博覽會",
+      "learnMoreHref": "https://www.yourator.co/2027-careerfair/",
+      "imageAlt": "SITCON 2026 現場，兩位會眾站在桌前，專注看著攤位成員在筆電上展示的內容"
     },
     "schedule": {
       "title": "更多重要時程",
