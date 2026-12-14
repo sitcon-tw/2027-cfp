@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 import { LinkedText } from '@/components/linked-text'
 
@@ -6,16 +6,19 @@ import { LinkedText } from '@/components/linked-text'
  * A titled message in place of the submission form: 投稿已截止, the
  * verification outcome, or an edit link that can't be loaded. Not in Figma;
  * titled like the 參考更多稿件 sub-heading. `live` announces changes, for
- * messages that follow a request.
+ * messages that follow a request. `children` go under the description, for
+ * a next step the page offers.
  */
 export function SubmissionNotice({
   title,
   description,
   live = false,
+  children,
 }: {
   title: string
   description: string
   live?: boolean
+  children?: ReactNode
 }) {
   const titleId = useId()
   return (
@@ -30,6 +33,7 @@ export function SubmissionNotice({
         <p className="text-paragraph">
           <LinkedText text={description} />
         </p>
+        {children}
       </div>
     </section>
   )
