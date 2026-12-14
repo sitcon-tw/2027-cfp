@@ -1,17 +1,25 @@
 import { useNavigate } from '@tanstack/react-router'
+import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import content from '@/content.json'
+import { LinkedText } from '@/components/linked-text'
 import { SubmissionForm } from '@/components/submit/submission-form'
 import { SubmissionNotice } from '@/components/submit/submission-notice'
+import { Turnstile } from '@/components/submit/turnstile'
+import { Button } from '@/components/ui/button'
 import { deadlines } from '@/lib/deadlines'
 import { formatDateTime } from '@/lib/schedule'
 import type { SessionTypeId } from '@/lib/session-types'
 import {
   isMockSubmission,
   loadEditDraft,
+  resendEditLink,
+  turnstileSiteKey,
   type EditLoadResult,
+  type ResendResult,
 } from '@/lib/submission-client'
+import { cn } from '@/lib/utils'
 
 const text = content.submit_page.edit
 
@@ -76,7 +84,9 @@ export function EditSubmission({
           live
           title={text.replacedTitle}
           description={text.replacedDescription}
-        />
+        >
+          <ResendEditLink token={token} />
+        </SubmissionNotice>
       )
     case 'closed':
       return (
@@ -113,5 +123,59 @@ export function EditSubmission({
       </div>
       <SubmissionForm type={type} edit={{ token, draft: result.draft }} />
     </>
+  )
+}
+
+/**
+ * Mails a working edit link to the submission's current address, for a link
+ * that address changes retired (including the new mailbox's own, when it was
+ * mailed before links named an address). Not in Figma; laid out like the
+ * form's send button.
+ */
+function ResendEditLink({ token }: { token: string }) {
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  // A token is spent on every send, so each send gets a fresh widget.
+  const [turnstileRound, setTurnstileRound] = useState(0)
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<ResendResult | null>(null)
+  const sent = result?.status === 'resent'
+  const failed = result?.status === 'error'
+
+  return (
+    <div className="flex flex-col items-start gap-5 pt-2.5">
+      {turnstileSiteKey && !sent && (
+        <Turnstile
+          key={turnstileRound}
+          siteKey={turnstileSiteKey}
+          onToken={setTurnstileToken}
+        />
+      )}
+      <Button
+        disabled={sending || sent}
+        onClick={() => {
+          setSending(true)
+          void resendEditLink(token, turnstileToken).then((resent) => {
+            setResult(resent)
+            setSending(false)
+            setTurnstileToken(null)
+            setTurnstileRound((round) => round + 1)
+          })
+        }}
+      >
+        {sending && (
+          <LoaderCircle
+            aria-hidden
+            className="size-6 motion-safe:animate-spin"
+          />
+        )}
+        {sending ? text.resend.sending : text.resend.submit}
+      </Button>
+      <p
+        role={failed ? 'alert' : 'status'}
+        className={cn('text-body', failed ? 'text-red' : 'text-light')}
+      >
+        {result && <LinkedText text={result.message} />}
+      </p>
+    </div>
   )
 }

@@ -18,6 +18,7 @@ import {
 import type {
   ApiError,
   EditDraft,
+  ResendResponse,
   SubmitPending,
   SubmitUpdated,
   VerifyResponse,
@@ -190,6 +191,48 @@ export async function loadEditDraft(token: string): Promise<EditLoadResult> {
       return { status: 'closed' }
     default:
       return { status: 'error' }
+  }
+}
+
+export type ResendResult = {
+  status: 'resent' | 'error'
+  message: string
+}
+
+/**
+ * Asks for a working edit link behind one that answered `link-replaced`:
+ * the API mails the copy to the submission's current address.
+ */
+export async function resendEditLink(
+  token: string,
+  turnstileToken: string | null,
+): Promise<ResendResult> {
+  const results = text.edit.resend
+  if (isMockSubmission) {
+    return { status: 'error', message: text.edit.mockDescription }
+  }
+  if (turnstileSiteKey && !turnstileToken) {
+    return { status: 'error', message: results.captchaRequired }
+  }
+  const response = await request<ResendResponse>('POST', '/edit/resend', {
+    body: { turnstileToken },
+    token,
+  })
+  if (response.ok) return { status: 'resent', message: results.sent }
+  if (response.network) {
+    return { status: 'error', message: results.networkError }
+  }
+  switch (response.error?.error) {
+    case 'closed':
+      return { status: 'error', message: text.result.closed }
+    case 'captcha':
+      return { status: 'error', message: results.captcha }
+    case 'rate-limited':
+      return { status: 'error', message: results.rateLimited }
+    case 'mail-limit':
+      return { status: 'error', message: results.mailLimit }
+    default:
+      return { status: 'error', message: results.serverError }
   }
 }
 

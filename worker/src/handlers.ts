@@ -17,6 +17,7 @@ import {
   verifyTokenHours,
   type ApiError,
   type EditDraft,
+  type ResendResponse,
   type SubmitPending,
   type SubmitUpdated,
   type VerifyResponse,
@@ -157,8 +158,11 @@ function latestVerified(rows: RowRef[]) {
 const sameAddress = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase()
 
-/** Takes one verification email from `email`'s quota, before anything is saved. */
-async function reserveVerification(deps: Deps, email: string) {
+/**
+ * Takes one email from `email`'s quota, before anything is saved: a
+ * verification email, or a copy sent on request.
+ */
+async function reserveMail(deps: Deps, email: string) {
   const quota = await deps.mailQuota(email.toLowerCase())
   if (quota !== 'ok') throw new HttpError(429, { error: quota })
 }
@@ -221,7 +225,7 @@ export async function createSubmission(
   const values = parseValues(type, input.values, null, deps)
   await assertHuman(deps, input.turnstileToken)
   const email = getContactEmail(type, values)
-  await reserveVerification(deps, email)
+  await reserveMail(deps, email)
 
   const store = await deps.store(type)
   const id = newSubmissionId(type)
@@ -308,7 +312,8 @@ async function linkMatchesAddress(
     .every((row) => sameAddress(row.email, current))
 }
 
-async function openEdit(authorization: string | null, deps: Deps) {
+/** The submission behind an edit link, before checking whose link it is. */
+async function findEditable(authorization: string | null, deps: Deps) {
   const token = /^Bearer (\S+)$/.exec(authorization ?? '')?.[1]
   const link = token ? await readEditToken(deps.secret, token) : null
   const type = link && submissionType(link.id)
@@ -320,6 +325,14 @@ async function openEdit(authorization: string | null, deps: Deps) {
   const rows = (await store.index()).filter((row) => row.id === id)
   const current = latestVerified(rows)
   if (!current) throw new HttpError(404, { error: 'not-found' })
+  return { link, id, type, store, rows, current }
+}
+
+async function openEdit(authorization: string | null, deps: Deps) {
+  const { link, id, type, store, rows, current } = await findEditable(
+    authorization,
+    deps,
+  )
   const cells = await store.read(current.row)
   const values = fromSheetRow(type, cells)
   const email = getContactEmail(type, values)
@@ -327,6 +340,30 @@ async function openEdit(authorization: string | null, deps: Deps) {
     throw new HttpError(401, { error: 'link-replaced' })
   }
   return { id, type, store, rows, values, cells }
+}
+
+/**
+ * `POST /edit/resend`: mails the copy, with a fresh edit link, to the
+ * submission's current address. For a link that answered `link-replaced`:
+ * links mailed before #105 name no address, so the one in the new mailbox
+ * is retired along with the old one, and this is how its owner gets a link
+ * that works. Any signed link may ask, since the mail only ever goes to the
+ * current, verified address; the answer doesn't say which address that is,
+ * so an old mailbox learns nothing new.
+ */
+export async function resendEdit(
+  authorization: string | null,
+  body: unknown,
+  deps: Deps,
+): Promise<ResendResponse> {
+  const { id, type, store, current } = await findEditable(authorization, deps)
+  const turnstileToken = (body as { turnstileToken?: unknown } | null)
+    ?.turnstileToken
+  await assertHuman(deps, turnstileToken)
+  const values = fromSheetRow(type, await store.read(current.row))
+  await reserveMail(deps, getContactEmail(type, values))
+  await sendCopy(deps, { type, id, values })
+  return { status: 'resent' }
 }
 
 /** `GET /edit`: the current version, to prefill the form. */
@@ -360,7 +397,7 @@ export async function saveEdit(
   const now = sheetTimestamp(new Date(deps.now))
 
   if (!sameAddress(email, getContactEmail(type, edit.values))) {
-    await reserveVerification(deps, email)
+    await reserveMail(deps, email)
     await store.append({
       ...carried,
       ...rowCells(type, values, {

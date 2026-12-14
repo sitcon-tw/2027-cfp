@@ -10,6 +10,7 @@ import {
   createSubmission,
   HttpError,
   loadEdit,
+  resendEdit,
   saveEdit,
   verify,
   type Deps,
@@ -379,6 +380,90 @@ describe('editing', () => {
     const auth = `Bearer ${await createEditToken(deps.secret, id, 'speaker@example.com')}`
     await rejects(loadEdit(auth, deps), 404)
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('resending an edit link', () => {
+  /** A submission that moved address, behind a link mailed before #105. */
+  async function movedWithLegacyLink() {
+    const setupResult = setup()
+    const { deps, sent, store } = setupResult
+    await submitAndVerify(deps, sent)
+    const [{ id }] = await store('normal').index()
+    const legacy = `Bearer ${await createLegacyEditToken(deps.secret, id)}`
+    const values = validValues('normal', { contactEmail: 'new@example.com' })
+    await saveEdit(legacy, { values }, deps)
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    await rejects(loadEdit(legacy, deps), 401)
+    return { ...setupResult, legacy }
+  }
+
+  it('mails a working link to the current address', async () => {
+    const { deps, sent, store, legacy, tokens } = await movedWithLegacyLink()
+    const mails = sent.length
+    const result = await resendEdit(legacy, { turnstileToken: 't' }, deps)
+
+    // The answer names no address: the link may be the old mailbox's.
+    expect(result).toEqual({ status: 'resent' })
+    expect(sent).toHaveLength(mails + 1)
+    expect(sent.at(-1)!.to).toBe('new@example.com')
+    expect(tokens.at(-1)).toBe('t')
+    const fresh = `Bearer ${lastToken(sent, 'edit')}`
+    expect((await loadEdit(fresh, deps)).values.contactEmail).toBe(
+      'new@example.com',
+    )
+    // Nothing is saved, and the retired link stays retired.
+    expect(store('normal').rows).toHaveLength(2)
+    await rejects(loadEdit(legacy, deps), 401)
+  })
+
+  it('mails the copy of the current version, not of a pending one', async () => {
+    const { deps, sent, legacy } = await movedWithLegacyLink()
+    const fresh = `Bearer ${lastToken(sent, 'edit')}`
+    await saveEdit(
+      fresh,
+      {
+        values: validValues('normal', {
+          title: 'Pending',
+          contactEmail: 'later@example.com',
+        }),
+      },
+      deps,
+    )
+    await resendEdit(legacy, {}, deps)
+    expect(sent.at(-1)!.to).toBe('new@example.com')
+    expect(sent.at(-1)!.text).not.toContain('Pending')
+  })
+
+  it('needs a passed Turnstile check and counts against the mail quota', async () => {
+    const { deps, sent, legacy } = await movedWithLegacyLink()
+    const mails = sent.length
+    await rejects(resendEdit(legacy, {}, { ...deps, ...robot }), 403)
+    expect(sent).toHaveLength(mails)
+
+    // new@example.com has had its verification email; two more fit the day.
+    await resendEdit(legacy, {}, deps)
+    await resendEdit(legacy, {}, deps)
+    const error = await rejects(resendEdit(legacy, {}, deps), 429)
+    expect(error.body.error).toBe('mail-limit')
+    expect(sent).toHaveLength(mails + 2)
+  })
+
+  it('rejects bad tokens, unverified submissions and the deadline', async () => {
+    const { deps, sent, legacy } = await movedWithLegacyLink()
+    await rejects(resendEdit(null, {}, deps), 401)
+    await rejects(resendEdit(`${legacy}x`, {}, deps), 401)
+    await rejects(resendEdit(legacy, {}, { ...deps, now: closed }), 403)
+
+    const other = setup()
+    await createSubmission(
+      { type: 'normal', values: validValues('normal') },
+      other.deps,
+    )
+    const [{ id }] = await other.store('normal').index()
+    const auth = `Bearer ${await createEditToken(other.deps.secret, id, 'speaker@example.com')}`
+    await rejects(resendEdit(auth, {}, other.deps), 404)
+    expect(sent.at(-1)!.to).toBe('new@example.com')
   })
 })
 

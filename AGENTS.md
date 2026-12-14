@@ -649,7 +649,11 @@ by the static website. Shared modules and browser behavior are described under
    address has to verify first. Each edit link is signed with a digest of
    the address it was mailed to, so once a new address is verified, links
    sent to the old one answer `link-replaced`. Links mailed before that
-   (`e1.<id>`) keep working only while the address has never changed. Edits close at the submission deadline
+   (`e1.<id>`) keep working only while the address has never changed, so
+   after a change even the copy in the new mailbox answers `link-replaced`.
+   Its page offers `POST /edit/resend`, which mails the copy with a fresh
+   link to the current address (Turnstile and the mail quota apply; the
+   answer names no address). Edits close at the submission deadline
    (`content.speaker_section.schedule`, id `submission`), enforced by the
    Worker as well.
 

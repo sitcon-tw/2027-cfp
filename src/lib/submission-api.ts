@@ -10,6 +10,7 @@ import type { SubmissionErrors, SubmissionValues } from '@/lib/submission'
  * - `GET /edit` (edit token as `Authorization: Bearer …`) → `200 EditDraft`
  * - `PUT /edit` `{ values, turnstileToken }` (same header) →
  *   `200 SubmitPending | SubmitUpdated`
+ * - `POST /edit/resend` `{ turnstileToken }` (same header) → `200 ResendResponse`
  *
  * Failures answer with `ApiError` and a 4xx/5xx status.
  */
@@ -55,6 +56,18 @@ export interface EditRequest {
   turnstileToken: string
 }
 
+export interface ResendRequest {
+  turnstileToken: string
+}
+
+/**
+ * The copy and a fresh edit link went to the submission's current address,
+ * which the answer doesn't name: the link that asked may be an old mailbox's.
+ */
+export interface ResendResponse {
+  status: 'resent'
+}
+
 export type ApiErrorCode =
   /** Field errors in `errors`, keyed by field key. */
   | 'invalid'
@@ -71,8 +84,9 @@ export type ApiErrorCode =
   /** The verification or edit link is malformed or tampered with. */
   | 'invalid-token'
   /**
-   * The edit link went to an address the submission no longer uses; the
-   * link mailed to the current address still works.
+   * The edit link went to an address the submission no longer uses, or was
+   * mailed before links named an address and the address has changed since.
+   * `POST /edit/resend` mails a working link to the current address.
    */
   | 'link-replaced'
   /** The verification link has expired. */

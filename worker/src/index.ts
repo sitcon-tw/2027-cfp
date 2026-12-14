@@ -14,6 +14,7 @@ import {
   createSubmission,
   HttpError,
   loadEdit,
+  resendEdit,
   saveEdit,
   verify,
   type Deps,
@@ -117,15 +118,25 @@ function createDeps(env: Env, ip: string | null): Deps {
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url)
   const endpoint = `${request.method} ${pathname}`
-  const known = ['POST /submissions', 'POST /verify', 'GET /edit', 'PUT /edit']
+  const known = [
+    'POST /submissions',
+    'POST /verify',
+    'GET /edit',
+    'PUT /edit',
+    'POST /edit/resend',
+  ]
   if (!known.includes(endpoint)) {
     throw new HttpError(404, { error: 'not-found' })
   }
 
   const ip = request.headers.get('CF-Connecting-IP')
   const limiters = [env.REQUEST_LIMITER]
-  // Only these can send a verification email.
-  if (endpoint === 'POST /submissions' || endpoint === 'PUT /edit') {
+  // Only these can send a verification email or a copy on request.
+  if (
+    endpoint === 'POST /submissions' ||
+    endpoint === 'PUT /edit' ||
+    endpoint === 'POST /edit/resend'
+  ) {
     limiters.push(env.SUBMIT_LIMITER)
   }
   for (const limiter of limiters) {
@@ -143,6 +154,10 @@ async function route(request: Request, env: Env): Promise<Response> {
       return json(await verify(await readJson(request), deps))
     case 'GET /edit':
       return json(await loadEdit(authorization, deps))
+    case 'POST /edit/resend':
+      return json(
+        await resendEdit(authorization, await readJson(request), deps),
+      )
     default:
       return json(await saveEdit(authorization, await readJson(request), deps))
   }
