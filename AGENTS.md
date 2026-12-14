@@ -615,7 +615,9 @@ mirror `pnpm check` plus the build:
   regenerated `src/routeTree.gen.ts`, meaning a route change was committed
   without the regenerated route tree.
 - **Test** runs `pnpm test` (Vitest) and bundles the API Worker without
-  deploying it.
+  deploying it. Deploying is
+  [`deploy-worker.yml`](.github/workflows/deploy-worker.yml)'s job (see
+  [Configuration](#configuration)).
 
 ## Preview deployments
 
@@ -720,18 +722,19 @@ variable `TURNSTILE_SITE_KEY` (Settings → Secrets and variables → Actions �
 Variables), which [`build.yml`](.github/workflows/build.yml) passes to the
 site as `VITE_TURNSTILE_SITE_KEY`.
 
-The Worker deploys through **Cloudflare Workers Builds** in the SITCON
-Cloudflare account, like the preview site. It is configured in the dashboard,
-not in this repository: open the `2027-cfp-api` Worker → Settings → Build →
-Connect, pick `sitcon-tw/2027-cfp`, and set:
-
-- **Production branch:** `main`.
-- **Non-production branch builds:** off. Every deployment uses the real sheet
-  and sends real email.
-- **Root directory:** `worker`, so Workers Builds finds this Worker's
-  `wrangler.jsonc` rather than the preview site's one at the root.
-- **Build command:** `cd .. && pnpm install --frozen-lockfile`.
-- **Deploy command:** `cd .. && pnpm api:deploy`.
+The Worker deploys from GitHub Actions:
+[`deploy-worker.yml`](.github/workflows/deploy-worker.yml) runs on every push
+to `main` that touches `worker/`, `src/lib/`, `src/content.json`,
+`src/forms.json` or the dependencies (or by hand), runs `pnpm test`, then
+`pnpm api:deploy`. Other branches and pull requests never deploy it: every
+deployment uses the real sheet and sends real email. The deploy uses the
+`CLOUDFLARE_API_TOKEN` repository secret, a user API token limited to the
+SITCON Cloudflare account with **Workers Scripts: Edit** and **Workers KV
+Storage: Edit** (plus **User Details: Read** and **Memberships: Read**, which
+Wrangler checks); the account ID is in `worker/wrangler.jsonc`. If the token
+is revoked, the job fails at its Deploy step: create a new one and replace
+the secret. Do not also connect Workers Builds to this Worker, or each push
+deploys twice.
 
 Secrets survive deployments. Variables set in the dashboard do not: each
 deployment resets them to `worker/wrangler.jsonc`, so change them there.
