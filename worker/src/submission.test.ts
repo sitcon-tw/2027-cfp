@@ -152,18 +152,22 @@ describe('SITCON × Yourator Demo 展', () => {
 
   it('asks for setup times only of those taking part', () => {
     const declined = validValues('demo', { yourator: skip })
-    expect(validateSubmission('demo', declined)).toEqual({})
+    expect(validateSubmission('demo', declined, before)).toEqual({})
     expect(
       toSheetRow('demo', declined).cells['SITCON × Yourator Demo 展可布置時段'],
     ).toBe('')
 
     const joined = validValues('demo', { yourator: join, youratorSetup: [] })
-    expect(Object.keys(validateSubmission('demo', joined))).toEqual([
+    expect(Object.keys(validateSubmission('demo', joined, before))).toEqual([
       'youratorSetup',
     ])
     expect(
       Object.keys(
-        validateSubmission('demo', validValues('demo', { yourator: '' })),
+        validateSubmission(
+          'demo',
+          validValues('demo', { yourator: '' }),
+          before,
+        ),
       ),
     ).toEqual(['yourator'])
   })
