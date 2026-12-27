@@ -18,6 +18,7 @@ import {
   type ApiError,
   type EditDraft,
   type ResendResponse,
+  type ResendVerificationResponse,
   type SubmitPending,
   type SubmitUpdated,
   type VerifyResponse,
@@ -291,6 +292,45 @@ export async function verify(
   const values = fromSheetRow(type, await store.read(target.row))
   await sendCopy(deps, { type, id, values })
   return result
+}
+
+/**
+ * `POST /verify/resend`: mails a fresh verification link for the version
+ * behind an earlier one, usually expired. The signed link proves the mail
+ * went out for that version, and the new one only goes to that version's own
+ * address, which the answer doesn't name. Nothing is saved. Like verifying,
+ * it stays possible after the deadline, for submissions sent before it.
+ */
+export async function resendVerification(
+  body: unknown,
+  deps: Deps,
+): Promise<ResendVerificationResponse> {
+  const input = (body ?? {}) as { token?: unknown; turnstileToken?: unknown }
+  if (typeof input.token !== 'string') {
+    throw new HttpError(400, { error: 'bad-request' })
+  }
+  const parsed = await readVerifyToken(deps.secret, input.token, deps.now)
+  const type = parsed.status === 'invalid' ? null : submissionType(parsed.id)
+  if (parsed.status === 'invalid' || !type) {
+    throw new HttpError(400, { error: 'invalid-token' })
+  }
+  await assertHuman(deps, input.turnstileToken)
+  const { id, version } = parsed
+
+  const store = await deps.store(type)
+  const rows = (await store.index()).filter((row) => row.id === id)
+  const target = rows.find((row) => row.version === version)
+  if (!target) throw new HttpError(404, { error: 'not-found' })
+  const current = latestVerified(rows)
+  if (
+    target.status !== 'unverified' ||
+    (current && current.version > version)
+  ) {
+    return { status: 'not-needed' }
+  }
+  await reserveMail(deps, target.email)
+  await sendVerification(deps, { id, version, email: target.email })
+  return { status: 'resent' }
 }
 
 /**

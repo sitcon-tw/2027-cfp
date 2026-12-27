@@ -36,6 +36,8 @@ describe('verify tokens', () => {
     })
     expect(await readVerifyToken(secret, token, now + 1000)).toEqual({
       status: 'expired',
+      id: 'G-7K3M9Q2X',
+      version: 3,
     })
   })
 

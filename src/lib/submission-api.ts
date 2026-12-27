@@ -7,6 +7,8 @@ import type { SubmissionErrors, SubmissionValues } from '@/lib/submission'
  *
  * - `POST /submissions` `{ type, values, turnstileToken }` → `202 SubmitPending`
  * - `POST /verify` `{ token }` → `200 VerifyResponse`
+ * - `POST /verify/resend` `{ token, turnstileToken }` →
+ *   `200 ResendVerificationResponse`
  * - `GET /edit` (edit token as `Authorization: Bearer …`) → `200 EditDraft`
  * - `PUT /edit` `{ values, turnstileToken }` (same header) →
  *   `200 SubmitPending | SubmitUpdated`
@@ -42,6 +44,20 @@ export interface VerifyResponse {
   status: 'verified'
   type: SessionTypeId
   id: string
+}
+
+export interface ResendVerificationRequest {
+  /** From the earlier verification link, expired or not. */
+  token: string
+  turnstileToken: string
+}
+
+/**
+ * `resent`: a fresh link went to the address of the version the token is for.
+ * `not-needed`: that version is already verified, or a newer one is.
+ */
+export interface ResendVerificationResponse {
+  status: 'resent' | 'not-needed'
 }
 
 /** The latest verified version of a submission, to prefill the edit form. */
@@ -89,7 +105,7 @@ export type ApiErrorCode =
    * `POST /edit/resend` mails a working link to the current address.
    */
   | 'link-replaced'
-  /** The verification link has expired. */
+  /** The verification link has expired; `POST /verify/resend` mails a new one. */
   | 'expired'
   /** No submission for the link. */
   | 'not-found'

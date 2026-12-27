@@ -11,6 +11,7 @@ import {
   HttpError,
   loadEdit,
   resendEdit,
+  resendVerification,
   saveEdit,
   verify,
   type Deps,
@@ -379,6 +380,97 @@ describe('editing', () => {
     const [{ id }] = await store('normal').index()
     const auth = `Bearer ${await createEditToken(deps.secret, id, 'speaker@example.com')}`
     await rejects(loadEdit(auth, deps), 404)
+    expect(sent).toHaveLength(1)
+  })
+})
+
+describe('resending a verification link', () => {
+  const later = open + 49 * 60 * 60 * 1000
+
+  async function expired(now = later) {
+    const setupResult = setup()
+    const { deps, sent } = setupResult
+    await createSubmission(
+      { type: 'normal', values: validValues('normal') },
+      deps,
+    )
+    const token = lastToken(sent, 'token')
+    return { ...setupResult, token, deps: { ...deps, now } }
+  }
+
+  it('mails a working link for the same version', async () => {
+    const { deps, sent, store, token, tokens } = await expired()
+    await rejects(verify({ token }, deps), 410)
+    // The answer names no address.
+    expect(
+      await resendVerification({ token, turnstileToken: 't' }, deps),
+    ).toEqual({ status: 'resent' })
+    expect(tokens.at(-1)).toBe('t')
+    expect(sent).toHaveLength(2)
+    expect(sent[1].to).toBe('speaker@example.com')
+    expect(store('normal').summary()).toEqual([[1, '未驗證']])
+
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    expect(store('normal').summary()).toEqual([[1, '已驗證']])
+  })
+
+  it('works after the deadline, as verifying does', async () => {
+    const { deps, sent, store, token } = await expired(closed)
+    await resendVerification({ token }, deps)
+    await verify({ token: lastToken(sent, 'token') }, deps)
+    expect(store('normal').summary()).toEqual([[1, '已驗證']])
+  })
+
+  it('mails nothing once the version is verified', async () => {
+    const { deps, sent, token } = await expired()
+    await verify({ token }, { ...deps, now: open })
+    const mails = sent.length
+    expect(await resendVerification({ token }, deps)).toEqual({
+      status: 'not-needed',
+    })
+    expect(sent).toHaveLength(mails)
+  })
+
+  it('goes to the address of its own version, unless a newer one is verified', async () => {
+    const { deps, sent } = setup()
+    const auth = await submitAndVerify(deps, sent)
+    const moved = validValues('normal', { contactEmail: 'new@example.com' })
+    await saveEdit(auth, { values: moved }, deps)
+    const token = lastToken(sent, 'token')
+    const expiredDeps = { ...deps, now: later }
+    await resendVerification({ token }, expiredDeps)
+    expect(sent.at(-1)!.to).toBe('new@example.com')
+
+    await saveEdit(auth, { values: validValues('normal') }, expiredDeps)
+    const mails = sent.length
+    expect(await resendVerification({ token }, expiredDeps)).toEqual({
+      status: 'not-needed',
+    })
+    expect(sent).toHaveLength(mails)
+  })
+
+  it('needs a passed Turnstile check and counts against the mail quota', async () => {
+    const { deps, sent, token } = await expired()
+    const robotError = await rejects(
+      resendVerification({ token }, { ...deps, ...robot }),
+      403,
+    )
+    expect(robotError.body.error).toBe('captcha')
+    expect(sent).toHaveLength(1)
+
+    await resendVerification({ token }, deps)
+    await resendVerification({ token }, deps)
+    const error = await rejects(resendVerification({ token }, deps), 429)
+    expect(error.body.error).toBe('mail-limit')
+    expect(sent).toHaveLength(3)
+  })
+
+  it('rejects bad tokens and deleted submissions', async () => {
+    const { deps, sent, store, token } = await expired()
+    await rejects(resendVerification(null, deps), 400)
+    await rejects(resendVerification({ token: `${token}x` }, deps), 400)
+    store('normal').rows = []
+    await rejects(resendVerification({ token }, deps), 404)
     expect(sent).toHaveLength(1)
   })
 })

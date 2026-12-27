@@ -15,6 +15,7 @@ import {
   HttpError,
   loadEdit,
   resendEdit,
+  resendVerification,
   saveEdit,
   verify,
   type Deps,
@@ -121,6 +122,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const known = [
     'POST /submissions',
     'POST /verify',
+    'POST /verify/resend',
     'GET /edit',
     'PUT /edit',
     'POST /edit/resend',
@@ -134,6 +136,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   // Only these can send a verification email or a copy on request.
   if (
     endpoint === 'POST /submissions' ||
+    endpoint === 'POST /verify/resend' ||
     endpoint === 'PUT /edit' ||
     endpoint === 'POST /edit/resend'
   ) {
@@ -152,6 +155,8 @@ async function route(request: Request, env: Env): Promise<Response> {
       return json(await createSubmission(await readJson(request), deps), 202)
     case 'POST /verify':
       return json(await verify(await readJson(request), deps))
+    case 'POST /verify/resend':
+      return json(await resendVerification(await readJson(request), deps))
     case 'GET /edit':
       return json(await loadEdit(authorization, deps))
     case 'POST /edit/resend':

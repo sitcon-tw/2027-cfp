@@ -91,8 +91,9 @@ export function createVerifyToken(
 }
 
 export type VerifyToken =
-  | { status: 'ok'; id: string; version: number }
-  | { status: 'invalid' | 'expired' }
+  /** An expired token still proves which version its email was for. */
+  | { status: 'ok' | 'expired'; id: string; version: number }
+  | { status: 'invalid' }
 
 export async function readVerifyToken(
   secret: string,
@@ -104,8 +105,8 @@ export async function readVerifyToken(
   const [, id, version, expires] = parts
   if (!submissionType(id) || !/^\d+$/.test(version) || !/^\d+$/.test(expires))
     return { status: 'invalid' }
-  if (now >= Number(expires) * 1000) return { status: 'expired' }
-  return { status: 'ok', id, version: Number(version) }
+  const status = now >= Number(expires) * 1000 ? 'expired' : 'ok'
+  return { status, id, version: Number(version) }
 }
 
 /**
