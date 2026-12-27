@@ -19,6 +19,7 @@ import type {
   ApiError,
   EditDraft,
   ResendResponse,
+  ResendVerificationResponse,
   SubmitPending,
   SubmitUpdated,
   VerifyResponse,
@@ -195,7 +196,8 @@ export async function loadEditDraft(token: string): Promise<EditLoadResult> {
 }
 
 export type ResendResult = {
-  status: 'resent' | 'error'
+  /** `not-needed`: a verification link whose submission is already verified. */
+  status: 'resent' | 'not-needed' | 'error'
   message: string
 }
 
@@ -270,6 +272,51 @@ async function verify(token: string): Promise<VerifyResult> {
       return { status: 'not-found' }
     default:
       return { status: 'error' }
+  }
+}
+
+/** Asks for a new verification email behind an expired link. */
+export async function resendVerification(
+  token: string,
+  turnstileToken: string | null,
+): Promise<ResendResult> {
+  const results = content.submit_verify.resend
+  if (isMockSubmission) {
+    return {
+      status: 'error',
+      message: content.submit_verify.mockDescription,
+    }
+  }
+  if (turnstileSiteKey && !turnstileToken) {
+    return { status: 'error', message: results.captchaRequired }
+  }
+  const response = await request<ResendVerificationResponse>(
+    'POST',
+    '/verify/resend',
+    { body: { token, turnstileToken } },
+  )
+  if (response.ok) {
+    return response.body.status === 'resent'
+      ? { status: 'resent', message: results.sent }
+      : { status: 'not-needed', message: results.notNeeded }
+  }
+  if (response.network) {
+    return { status: 'error', message: results.networkError }
+  }
+  switch (response.error?.error) {
+    case 'captcha':
+      return { status: 'error', message: results.captcha }
+    case 'rate-limited':
+      return { status: 'error', message: results.rateLimited }
+    case 'mail-limit':
+      return { status: 'error', message: results.mailLimit }
+    case 'not-found':
+      return {
+        status: 'error',
+        message: content.submit_verify.notFoundDescription,
+      }
+    default:
+      return { status: 'error', message: results.serverError }
   }
 }
 

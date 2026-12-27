@@ -5,11 +5,13 @@ import content from '@/content.json'
 import heroPhotoPlaceholder from '@/assets/submit-hero.webp?placeholder'
 import heroPhoto from '@/assets/submit-hero.webp?responsive'
 import { PageHero } from '@/components/page-hero'
+import { ResendMail } from '@/components/submit/resend-mail'
 import { SubmissionNotice } from '@/components/submit/submission-notice'
 import { deadlines } from '@/lib/deadlines'
 import { formatDateTime } from '@/lib/schedule'
 import {
   isMockSubmission,
+  resendVerification,
   verifySubmission,
   type VerifyResult,
 } from '@/lib/submission-client'
@@ -51,7 +53,9 @@ function VerifyPage() {
       />
       {/* Stays mounted, so the outcome is announced when it arrives. */}
       <div aria-live="polite">
-        {result && <VerificationNotice result={result} />}
+        {result && (
+          <VerificationNotice key={token} token={token} result={result} />
+        )}
       </div>
     </main>
   )
@@ -79,7 +83,13 @@ function useVerification(token: string | undefined): VerifyResult | null {
   return verified?.token === token ? verified.result : null
 }
 
-function VerificationNotice({ result }: { result: VerifyResult }) {
+function VerificationNotice({
+  token,
+  result,
+}: {
+  token: string | undefined
+  result: VerifyResult
+}) {
   const [title, description] = (() => {
     switch (result.status) {
       case 'verified':
@@ -107,5 +117,14 @@ function VerificationNotice({ result }: { result: VerifyResult }) {
     }
   })()
 
-  return <SubmissionNotice title={title} description={description} />
+  return (
+    <SubmissionNotice title={title} description={description}>
+      {result.status === 'expired' && token && (
+        <ResendMail
+          labels={text.resend}
+          send={(turnstileToken) => resendVerification(token, turnstileToken)}
+        />
+      )}
+    </SubmissionNotice>
+  )
 }

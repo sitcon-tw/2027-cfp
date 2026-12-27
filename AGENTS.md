@@ -643,6 +643,11 @@ by the static website. Shared modules and browser behavior are described under
 2. **Verify.** The verify page confirms the token. The row becomes `已驗證`
    and the submitter gets a copy of every answer and an edit link
    (`/submit/<type>?edit=…`).
+   An expired link's page offers `POST /verify/resend`, which mails a fresh
+   48-hour link for the same version to that version's own address
+   (Turnstile and the mail quota apply; the answer names no address). The
+   old link's signature proves which version it was for, so nothing has to be
+   filled in or saved again. Like verifying, this works after the deadline.
 3. **Edit.** The edit link opens the form with the current version. Each send
    **appends** the next version; nothing is overwritten. From the same address
    it is `已驗證` at once and older verified versions become `已取代`; a new
