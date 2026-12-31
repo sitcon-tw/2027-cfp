@@ -64,22 +64,30 @@ export function formatDate(date: Date) {
   return taipeiParts(date).day
 }
 
+/** Whether a moment has a time of day to show: not midnight in Taiwan. */
+function hasTime(date: Date) {
+  return taipeiParts(date).time !== '00:00'
+}
+
 /** Date in Taiwan, plus the time of day unless it is midnight there. */
 export function formatDateTime(date: Date) {
   const { day, time } = taipeiParts(date)
-  return time === '00:00' ? day : `${day} ${time}`
+  return hasTime(date) ? `${day} ${time}` : day
 }
 
-/** "start — end", a single date, or the "to be announced" label. */
+/**
+ * "start — end", a single date, or the "to be announced" label. Marked as
+ * Taiwan time when it shows a time of day.
+ */
 export function formatScheduleDate({ start, end }: ScheduleItem) {
   const labels = content.schedule
-  if (start && end) {
-    return labels.range
-      .replace('{start}', formatDateTime(new Date(start)))
-      .replace('{end}', formatDateTime(new Date(end)))
-  }
-  const only = start ?? end
-  return only ? formatDateTime(new Date(only)) : labels.unannounced
+  const dates = [start, end].flatMap((iso) => (iso ? [new Date(iso)] : []))
+  if (dates.length === 0) return labels.unannounced
+  const [from, to] = dates.map(formatDateTime)
+  const text = to
+    ? labels.range.replace('{start}', from).replace('{end}', to)
+    : from
+  return dates.some(hasTime) ? labels.timeZone.replace('{date}', text) : text
 }
 
 /**

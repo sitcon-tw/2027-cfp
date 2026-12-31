@@ -22,8 +22,22 @@ describe.each([
 
   it('shows the 開源築夢計畫 dates in Taiwan time', () => {
     expect(formatScheduleDate(findTicket('dream')!)).toBe(
-      '2026 / 09 / 25 — 2027 / 01 / 03 23:59',
+      '2026 / 09 / 25 — 2027 / 01 / 03 23:59（台灣時間）',
     )
+  })
+
+  it('names the timezone once, and only next to a time of day', () => {
+    const format = (start: string | null, end: string | null) =>
+      formatScheduleDate({ id: 'test', name: '', start, end })
+    const midnight = '2027-01-01T00:00:00+08:00'
+    const morning = '2027-01-02T09:00:00+08:00'
+    const night = '2027-01-03T23:59:00+08:00'
+    expect(format(morning, night)).toBe(
+      '2027 / 01 / 02 09:00 — 2027 / 01 / 03 23:59（台灣時間）',
+    )
+    expect(format(null, night)).toBe('2027 / 01 / 03 23:59（台灣時間）')
+    expect(format(midnight, null)).toBe('2027 / 01 / 01')
+    expect(format(null, null)).toBe('日期未定')
   })
 
   it('keeps the day in Taiwan on both sides of midnight', () => {

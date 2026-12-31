@@ -145,7 +145,8 @@ Homepage schedules live in `content.attend_section.tickets` and
 timestamp with an explicit timezone (e.g. `2027-01-05T23:59:00+08:00`), or
 `null` until announced; a single moment sets only one of them. The status
 badges (即將開始 / 進行中 / 已結束) are computed from the dates; an
-unannounced item shows no badge and no date. The
+unannounced item shows no badge and no date. Dates always show in Taiwan
+time, and copy with a time of day says 台灣時間. The
 speaker items with ids `early` and `submission` also supply the countdowns
 (homepage card and session pages), so keep those ids stable: they show the
 nearest one not yet passed, ticking every second, and stay on `submission`
