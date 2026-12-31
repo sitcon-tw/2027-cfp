@@ -1,5 +1,4 @@
 import content from '@/content.json'
-import { pad } from '@/lib/utils'
 
 /**
  * One row of a homepage schedule (ticketing or submission), as written in
@@ -38,16 +37,37 @@ export function scheduleStatus(
   return 'open'
 }
 
-export function formatDate(date: Date) {
-  return `${date.getFullYear()} / ${pad(date.getMonth() + 1)} / ${pad(date.getDate())}`
+// The conference and its deadlines are in Taiwan, so dates read the same
+// there and abroad, whatever the browser's timezone.
+const taipeiFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Taipei',
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+function taipeiParts(date: Date) {
+  const parts = Object.fromEntries(
+    taipeiFormat.formatToParts(date).map(({ type, value }) => [type, value]),
+  )
+  return {
+    day: `${parts.year} / ${parts.month} / ${parts.day}`,
+    time: `${parts.hour}:${parts.minute}`,
+  }
 }
 
-/** Date, plus the time of day unless it is midnight. */
+/** The day in Taiwan. */
+export function formatDate(date: Date) {
+  return taipeiParts(date).day
+}
+
+/** Date in Taiwan, plus the time of day unless it is midnight there. */
 export function formatDateTime(date: Date) {
-  const hasTime = date.getHours() !== 0 || date.getMinutes() !== 0
-  return hasTime
-    ? `${formatDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-    : formatDate(date)
+  const { day, time } = taipeiParts(date)
+  return time === '00:00' ? day : `${day} ${time}`
 }
 
 /** "start — end", a single date, or the "to be announced" label. */
